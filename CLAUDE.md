@@ -52,8 +52,8 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   new high (shadow bt_blocked). Liquidity-collapse bans (72 h) stay.
 
 ## Workflow
-- Tests: `python -m pytest -q` and `python -m pyflakes src tests` (116 passing as of
-  2026-11-28). Check for "FAILED" explicitly before committing.
+- Tests: `python -m pytest -q` and `python -m pyflakes src tests` (120 passing as of
+  2026-11-29). Check for "FAILED" explicitly before committing.
 - Commit to feature/wave-scanner, push it and push it to main (Railway deploys main).
   After deploy, read Railway logs (startup, "strategy health", "shadow:" lines).
 - Telegram "Conflict: terminated by other getUpdates" right after a deploy is the old
@@ -133,6 +133,12 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   2026-11-28 14:25 (6249dbc): scans had not finished since 07:41 UTC: on keyless, best_pools made one
   call per token after a failed (429) multi call, each retried 30-180 s. Now no per-token calls on
   keyless or after a failed multi call. Keyless still 429s almost every call from Railway's IP.
+- GECKO BUDGET (2026-11-29): research loops that call GeckoTerminal (pool trades, 5-min candle
+  top-up) run ONLY with COINGECKO_PRO_API_KEY (pro-api.coingecko.com, header x-cg-pro-api-key;
+  GeckoClient.paid). Recommended plan: Basic 35$/month (100k calls, 300/min; Abdullah saw a
+  -20% first-month code). Budget: core ~6k + 5-min top-up every 3 h (~15k) + trades for 12
+  pools every 10 min (~52k) = ~73k/month. Without it: candles/shadow/discovery only on the demo
+  key; holders (Jupiter) and Birdeye smart wallets keep running.
 
 ## State before 2026-11-27 (history)
 - Live trading OFF: the autopilot (/live auto, still enabled) switched it off on 2026-11-24

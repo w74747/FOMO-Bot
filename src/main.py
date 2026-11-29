@@ -83,7 +83,10 @@ async def main():
     await db.connect()
 
     tg = TelegramController(settings.TELEGRAM_BOT_TOKEN, settings.ALLOWED_ADMIN_CHAT_ID, settings)
-    gecko = GeckoClient(http, settings.GECKO_CALLS_PER_MIN, settings.COINGECKO_DEMO_API_KEY)
+    gecko = GeckoClient(http, settings.GECKO_CALLS_PER_MIN, settings.COINGECKO_DEMO_API_KEY,
+                        pro_key=settings.COINGECKO_PRO_API_KEY)
+    logger.info(f"gecko: {'paid CoinGecko key' if gecko.paid else 'demo key' if settings.COINGECKO_DEMO_API_KEY else 'keyless'}"
+                f"{'' if gecko.paid else ' -> research loops (pool trades, 5-min candles) off'}")
     jupiter = JupiterClient(http, settings.JUPITER_API_KEY, settings.JUPITER_RPM, settings.JUPITER_SCAN_RESERVE)
     from src.analysis.flow import FlowCollector
     from src.data.birdeye import BirdeyeClient
@@ -181,14 +184,16 @@ async def main():
             t0 = time.time()
             try:
                 if db.ready:
-                    n, new = await flow.collect_trades()
+                    n = new = 0
+                    if gecko.paid and not gecko.fallback:
+                        n, new = await flow.collect_trades()
                     if time.time() - last_holders >= settings.HOLDERS_EVERY_MIN * 60:
                         h = await flow.collect_holders()
                         last_holders = time.time()
                         logger.info(f"flow: {n} pools, {new} new trades, holders {h} coins, gaps {flow.gaps}")
             except Exception as e:
                 logger.warning(f"flow collection failed: {e}")
-            every = settings.FLOW_EVERY_MIN * (3 if gecko.fallback else 1)   # keyless: every 15 min
+            every = settings.FLOW_EVERY_MIN if gecko.paid else settings.HOLDERS_EVERY_MIN
             await asyncio.sleep(max(30, every * 60 - (time.time() - t0)))
 
     async def smart_loop():
@@ -208,10 +213,10 @@ async def main():
         await asyncio.sleep(300)
         while settings.FINE_COLLECT:
             try:
-                if gecko.fallback:
-                    # keyless GeckoTerminal: skip the 5-minute top-up (~60 calls/h) until the demo
-                    # quota resets on the 1st; the gap is refilled then (<= 1000 bars per pool)
-                    logger.info("fine candles: paused while on the keyless GeckoTerminal API")
+                if gecko.fallback or not gecko.paid:
+                    # only on a paid CoinGecko key (demo quota is for candles/shadow/discovery);
+                    # a gap of up to ~3.5 days is refilled later (<= 1000 bars per pool)
+                    logger.info("fine candles: paused (needs a paid CoinGecko key)")
                     await asyncio.sleep(3600)
                     continue
                 await scanner.collect_fine()
@@ -223,7 +228,7 @@ async def main():
                         await state.set_meta("finegrid_v1", "done")
             except Exception as e:
                 logger.exception(f"fine collection failed: {e}")
-            await asyncio.sleep(3600)
+            await asyncio.sleep(settings.FINE_EVERY_MIN * 60)
 
     async def entry_mode_once():
         await asyncio.sleep(240)

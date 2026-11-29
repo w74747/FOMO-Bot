@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     BIRDEYE_API_KEY: str | None = None         # optional: holder concentration
     JUPITER_API_KEY: str | None = None         # live prices (and execution later)
     COINGECKO_DEMO_API_KEY: str | None = None  # optional: higher GeckoTerminal limits
+    COINGECKO_PRO_API_KEY: str | None = None   # paid plan (Basic: 100k calls/month, 300/min); wins over demo
     GECKO_CALLS_PER_MIN: int = 8
 
     # --- Execution (live mode is NOT implemented yet; kept for the next phase) ---
@@ -121,12 +122,17 @@ class Settings(BaseSettings):
     # topped up every hour; one GeckoTerminal call every FINE_CALL_GAP_SEC (shared budget).
     # Order flow / holders / smart wallets (research 2026-11-28, no effect on trading)
     FLOW_COLLECT: bool = True
-    FLOW_EVERY_MIN: float = 5.0
-    FLOW_MAX_POOLS: int = 20          # watchlist + held first, then the most liquid active pools
+    FLOW_EVERY_MIN: float = 10.0
+    FLOW_MAX_POOLS: int = 12          # watchlist + held first, then the most liquid active pools
     HOLDERS_EVERY_MIN: float = 15.0
     BIRDEYE_SMART: bool = True        # top traders of our coins (needs BIRDEYE_API_KEY)
     BIRDEYE_DAILY_COINS: int = 25     # free plan: 30k CU / month
     BIRDEYE_SECURITY: bool = False    # keep the free CU budget for top traders
+    # GeckoTerminal research loops (pool trades, 5-minute candles) run only on a paid CoinGecko
+    # key: the demo plan's 10k calls/month barely cover candles + shadow + discovery (~6k).
+    # Budget on Basic (100k): core ~6k + 5-min top-up every FINE_EVERY_MIN (~15k) + trades for
+    # FLOW_MAX_POOLS every FLOW_EVERY_MIN (~52k) = ~73k/month.
+    FINE_EVERY_MIN: float = 180.0
     FINE_COLLECT: bool = True
     FINE_ACTIVE_HOURS: float = 48.0
     FINE_MAX_POOLS: int = 150

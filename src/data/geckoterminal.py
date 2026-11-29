@@ -127,12 +127,18 @@ class GeckoClient:
     KEYLESS_BASE = "https://api.geckoterminal.com/api/v2"
     KEYLESS_PER_MIN = 15  # public API allows ~30/min, but it is shared and 20/min still drew many 429s
 
-    def __init__(self, http: Http, calls_per_min: int = 20, demo_key: str | None = None):
+    def __init__(self, http: Http, calls_per_min: int = 20, demo_key: str | None = None,
+                 pro_key: str | None = None):
         self.http = http
-        self.fallback = False  # True once the demo key's monthly cap is hit
+        self.fallback = False  # True once the key's monthly cap is hit
         self._fallback_month = None
         self._keyed = None
-        if demo_key:
+        self.paid = bool(pro_key)
+        if pro_key:
+            self.base = "https://pro-api.coingecko.com/api/v3/onchain"
+            self.headers = {"accept": "application/json", "x-cg-pro-api-key": pro_key}
+            calls_per_min = max(calls_per_min, 250)          # Basic plan: 300/min
+        elif demo_key:
             self.base = "https://api.coingecko.com/api/v3/onchain"
             self.headers = {"accept": "application/json", "x-cg-demo-api-key": demo_key}
             calls_per_min = max(calls_per_min, 60)
@@ -140,7 +146,7 @@ class GeckoClient:
             self.base = self.KEYLESS_BASE
             self.headers = {"accept": "application/json"}
         self.limiter = RateLimiter(calls_per_min)
-        if demo_key:
+        if pro_key or demo_key:
             self._keyed = (self.base, self.headers, self.limiter)
 
     def _month(self) -> str:
@@ -152,12 +158,12 @@ class GeckoClient:
         if self.fallback and self._keyed and self._fallback_month != self._month():
             self.base, self.headers, self.limiter = self._keyed
             self.fallback = False
-            logger.info("gecko: new month -> back to the CoinGecko demo key")
+            logger.info("gecko: new month -> back to the CoinGecko key")
 
     def _use_keyless(self):
         if self.base == self.KEYLESS_BASE:
             return
-        logger.warning("gecko: CoinGecko demo key monthly limit reached -> keyless GeckoTerminal API "
+        logger.warning("gecko: CoinGecko key monthly limit reached -> keyless GeckoTerminal API "
                        f"({self.KEYLESS_PER_MIN}/min) until the 1st of next month")
         self.base = self.KEYLESS_BASE
         self.headers = {"accept": "application/json"}

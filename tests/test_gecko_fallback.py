@@ -115,3 +115,14 @@ def test_best_pools_per_token_on_keyed_api():
     g = GeckoClient(http, 8, "demo-key")
     asyncio.run(g.best_pools(["A", "B"]))
     assert http.single == 2
+
+
+def test_pro_key_uses_the_paid_api():
+    from src.data.geckoterminal import GeckoClient
+    g = GeckoClient(http=None, demo_key="d", pro_key="p")
+    assert g.paid and g.base.startswith("https://pro-api.coingecko.com") and g.headers["x-cg-pro-api-key"] == "p"
+    assert not GeckoClient(http=None, demo_key="d").paid
+    g._use_keyless()
+    g._fallback_month = "2000-01"
+    g._maybe_restore()
+    assert g.base.startswith("https://pro-api.coingecko.com")
