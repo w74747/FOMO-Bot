@@ -146,6 +146,16 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   pools every 10 min (~52k) = ~73k/month. Without it: candles/shadow/discovery only on the demo
   key; holders (Jupiter) and Birdeye smart wallets keep running.
 
+- 11-30 FULL REVIEW (scheduled, sent 2026-11-30 ~11:15 UTC; one-off review1130): paper since
+  11-27 11:22 UTC: 15 closed, 7 wins, +10.23$ (avg +3.4%/trade, median -0.25%); without the
+  top 3 (Rings +7.73, BRUH +6.22, paws +4.88) -8.6$. 10 of 15 exits were time stops (net -2.92$).
+  Reconcile: only ~4 of those 15 were back-test trades (rest: pool candle never reached the
+  level / bt saw no bounce) -> entry desync persists (inherent: the honest close-entry version
+  loses, so "fixing" it means a new entry signal, not syncing). finetest (68 pools, ~22 days):
+  5-min close +0.35%/trade (A -0.28 / B +1.06), unchanged. RECOMMENDATION GIVEN: stay paper,
+  do NOT re-enable /live auto; next: flow / smart-wallet entry signals on the 5-min model
+  (~2026-12-07, scheduled check-in), plus time-stop length in the 5-min grid.
+
 ## State before 2026-11-27 (history)
 - Live trading OFF: the autopilot (/live auto, still enabled) switched it off on 2026-11-24
   (last 8 paper trades averaged -2.18%). It restarts by itself only when health > +2%, the
