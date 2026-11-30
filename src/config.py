@@ -139,6 +139,17 @@ class Settings(BaseSettings):
     LAUNCH_EVERY_MIN: float = 15.0
     LAUNCH_PRICE_EVERY_MIN: float = 5.0
     LAUNCH_TRACK_DAYS: float = 3.0
+    # Paper-only sniping of new launches (research, separate table snipe_trades)
+    SNIPE_PAPER: bool = True
+    SNIPE_SCAN_SEC: float = 120.0
+    SNIPE_POLL_SEC: float = 10.0
+    SNIPE_MAX_OPEN: int = 5
+    SNIPE_MIN_BUY_SHARE: float = 0.55
+    SNIPE_MAX_TOP10: float = 35.0      # % held by the top 10 holders
+    SNIPE_STOP: float = 0.25           # initial stop below entry
+    SNIPE_TRAIL: float = 0.20          # sell everything this far below the peak
+    SNIPE_MAX_HOURS: float = 24.0
+    SNIPE_SLIP: float = 0.02           # per side (thin new pools)
     FINE_COLLECT: bool = True
     FINE_ACTIVE_HOURS: float = 48.0
     FINE_MAX_POOLS: int = 150

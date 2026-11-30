@@ -231,6 +231,24 @@ async def main():
                 logger.warning(f"launch tracker: {e}")
             await asyncio.sleep(settings.LAUNCH_PRICE_EVERY_MIN * 60)
 
+    from src.analysis.launches import LaunchSniper
+    sniper = LaunchSniper(db, jupiter, state, settings, tg.send)
+    tg.sniper = sniper
+
+    async def snipe_loop():
+        await asyncio.sleep(180)
+        last_scan = 0.0
+        while settings.SNIPE_PAPER:
+            try:
+                if db.ready:
+                    if time.time() - last_scan >= settings.SNIPE_SCAN_SEC:
+                        last_scan = time.time()
+                        await sniper.scan()
+                    await sniper.manage()
+            except Exception as e:
+                logger.warning(f"snipe: {e}")
+            await asyncio.sleep(settings.SNIPE_POLL_SEC)
+
     async def market_report_loop():
         """Daily, 5 min after the performance report: top 20 risers + the bot's opportunities."""
         from datetime import datetime, timedelta, timezone
@@ -245,9 +263,15 @@ async def main():
                     movers, opps = await market.run()
                     await tg.send(movers)
                     await tg.send(opps)
-                    await tg.send(await launches.report())
+                    await tg.send(await launches.report(sniper))
             except Exception as e:
                 logger.exception(f"market report failed: {e}")
+
+    async def variants_once():
+        await asyncio.sleep(360)
+        if db.ready and not await state.get_meta("variants_v1") and tg._guard("variants"):
+            if await tg.variants_job():
+                await state.set_meta("variants_v1", "done")
 
     async def market_once():
         await asyncio.sleep(480)
@@ -439,6 +463,8 @@ async def main():
         asyncio.create_task(flow_loop(), name="flow"),
         asyncio.create_task(market_report_loop(), name="market-report"),
         asyncio.create_task(launch_loop(), name="launches"),
+        asyncio.create_task(snipe_loop(), name="snipe"),
+        asyncio.create_task(variants_once(), name="variants-once"),
         asyncio.create_task(market_once(), name="market-once"),
         asyncio.create_task(smart_loop(), name="smart-wallets"),
         asyncio.create_task(reconcile_once(), name="reconcile-once"),

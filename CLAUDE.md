@@ -52,7 +52,7 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   new high (shadow bt_blocked). Liquidity-collapse bans (72 h) stay.
 
 ## Workflow
-- Tests: `python -m pytest -q` and `python -m pyflakes src tests` (125 passing as of
+- Tests: `python -m pytest -q` and `python -m pyflakes src tests` (128 passing as of
   2026-11-30). Check for "FAILED" explicitly before committing.
 - Commit to feature/wave-scanner, push it and push it to main (Railway deploys main).
   After deploy, read Railway logs (startup, "strategy health", "shadow:" lines).
@@ -180,6 +180,23 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   buying at first sight gave after 1 h / 6 h / 24 h (median, mean, share +50% / -50%, 24 h peak,
   count with no price = dead, which makes the numbers look better than reality). After ~2 weeks:
   test simple launch rules (buy pressure, holder growth, graduation age) before any use.
+
+- STRATEGY VARIANTS (Abdullah 2026-11-30 "try things that can give different results"; research
+  only): src/analysis/variants.py run_variant on the 5-min close model, A/B: dip entry (current)
+  vs BREAKOUT (first 5-min close >= 1% above the prior 24 h high close, last hour excluded);
+  exits: current / hour_cut (sell at the first hourly close if its body does not confirm the
+  bounce) / time stop x3 / no time stop / "trail" = ride the move and sell everything 8/12/20%
+  below the peak (Abdullah's idea). One-off variants_v1, /variants.
+- LAUNCH SNIPER (Abdullah 2026-11-30, PAPER ONLY, separate table snipe_trades, never the
+  paper/live books): LaunchSniper in launches.py. Every 2 min Jupiter toptrending/toptraded 5m:
+  coins < 1 day old, liquidity >= 20k$, volume >= 50k$, mint+freeze authority off, not sus,
+  top10 <= 35%, buy share >= 55%, holders rising -> paper buy 20$ (+2% slip); exits: stop -25%,
+  trailing 20% below the peak selling everything, 24 h time stop, no price for 30 min = -100%;
+  prices every 10 s (low priority); max 5 open; Telegram messages per trade; summary in the
+  launches report. Open positions in Redis meta "snipe_positions".
+- Faster exits (Abdullah asked): exits poll every FAST_POLL_SEC=2 s on Jupiter's free plan (60
+  req/min shared); 1 s polling would need the paid Jupiter plan. Stop overshoot ~2.3% happens in
+  gap dumps that polling cannot avoid. Not changed.
 
 ## State before 2026-11-27 (history)
 - Live trading OFF: the autopilot (/live auto, still enabled) switched it off on 2026-11-24

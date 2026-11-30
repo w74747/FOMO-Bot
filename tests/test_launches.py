@@ -55,3 +55,67 @@ async def test_discover_and_track():
     lt = LaunchTracker(db, jup, settings)
     assert await lt.discover() == 1 and db.saved[0]["mint"] == "N1"
     assert await lt.track() == 1 and db.px == {"N1": 1.0} and jup.asked_high is False
+
+
+class _State:
+    def __init__(self):
+        self.meta = {}
+
+    async def get_meta(self, k):
+        return self.meta.get(k)
+
+    async def set_meta(self, k, v):
+        self.meta[k] = v
+
+
+class _SnipeDB:
+    def __init__(self):
+        self.opened, self.closed = [], []
+
+    async def snipe_mints(self):
+        return set()
+
+    async def snipe_open(self, mint, symbol, ts):
+        self.opened.append(mint)
+
+    async def snipe_close(self, mint, ts, entry, exit_px, peak, ret, pnl, reason, info):
+        self.closed.append((mint, round(ret, 4), reason))
+
+    async def snipe_closed_since(self, ts):
+        return [{"pnl_usd": 4.0, "ret": 0.2}]
+
+
+class _SnipeJup:
+    def __init__(self, recs):
+        self.recs, self.price = recs, None
+
+    async def top_tokens_raw(self, cat, iv, limit):
+        return self.recs
+
+    async def prices(self, mints, high=True):
+        return {m: {"price": self.price} for m in mints} if self.price else {}
+
+
+async def test_sniper_buys_safe_launch_and_trails():
+    import time
+    from src.analysis.launches import LaunchSniper
+    now_h = (time.time() - NOW) / 3600
+    good = rec("G", "GOOD", 300, age_h=5 - now_h, holders_chg=50)            # buy share 60%
+    good["audit"]["topHoldersPercentage"] = 20
+    risky = rec("R", "RISK", 300, age_h=5 - now_h, holders_chg=50)
+    risky["audit"]["mintAuthorityDisabled"] = False
+    weak = rec("W", "WEAK", 300, age_h=5 - now_h, buy=40_000, sell=60_000, holders_chg=50)
+    db, jup, msgs = _SnipeDB(), _SnipeJup([good, risky, weak]), []
+
+    async def notify(t):
+        msgs.append(t)
+    sn = LaunchSniper(db, jup, _State(), settings, notify)
+    assert await sn.scan() == ["GOOD"] and db.opened == ["G"]
+    entry = (await sn.positions())["G"]["entry"]
+    jup.price = entry * 2            # +100%: peak rises, trailing stop follows
+    assert await sn.manage() == 0
+    jup.price = entry * 2 * 0.79     # 21% below the peak -> sell everything
+    assert await sn.manage() == 1
+    mint, ret, reason = db.closed[0]
+    assert mint == "G" and reason == "وقف متحرك" and 0.5 < ret < 0.6
+    assert "قنص الإطلاقات" in await sn.summary_text()

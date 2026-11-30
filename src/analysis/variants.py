@@ -1,0 +1,229 @@
+"""Strategy variants on the honest 5-minute model (research, 2026-11-30, Abdullah: "try things
+that can give different results").
+
+All variants keep the brain on hourly candles (wave stats, score gate, refit every 24 h,
+walk-forward) and decide every entry and exit at a 5-minute close (no lookahead, at most 5 min
+late vs live), A/B by pool hash:
+
+Entries
+- "dip": the current idea (zone touched at a 5-min close, buy a later close >= lowest + bounce).
+- "breakout": momentum, the opposite idea: buy the first 5-min close >= 1% above the highest
+  close of the previous BREAKOUT_LOOKBACK_H hours (last hour excluded): coins that rise
+  without dipping first.
+
+Exits
+- "current": half at TP1, trail the rest, stop, time stop.
+- "trail": ride the move and sell everything at once when price falls `trail` below its peak
+  (Abdullah's idea), plus the initial stop; optional time stop.
+- time stop multiplier (0 = none).
+- hour_cut: at the first hourly close after a dip entry, sell if that hourly candle's body
+  does not confirm the bounce (what the hourly back-test would have required).
+"""
+import bisect
+import statistics
+from dataclasses import fields
+
+from src.analysis.backtest import _close_entry
+from src.analysis.optimizer import split_of
+from src.analysis.waves import clean_candles, score, wave_stats
+from src.data.models import Candle
+from src.trading.strategy import StrategyParams, build_plan, levels, side_cost, time_stop_hours, trail_pct, trailing_stop
+
+WARMUP_H = 240
+REFIT_H = 24
+BREAKOUT_LOOKBACK_H = 24
+
+
+def run_variant(hourly: list[Candle], fine: list[Candle], p: StrategyParams, liq: float, pos_usd: float,
+                fee_usd: float, *, entry: str = "dip", exit: str = "current", trail: float | None = None,
+                time_mult: float | None = None, hour_cut: bool = False, bounce: float = 0.02,
+                slip: float = 0.007, cache: dict | None = None) -> list[float]:
+    if len(hourly) < WARMUP_H + 24 or not fine:
+        return []
+    cost_side = side_cost(pos_usd, liq)
+    fee = fee_usd / max(pos_usd, 1e-9)
+    closes_at = [c.ts + 3600 for c in hourly]
+    out: list[float] = []
+    stats = fit_at = None
+    tradeable = blocked = False
+    ref_high = armed_low = pos = None
+    recent: list[Candle] = []                      # 5-min closes for the breakout look-back
+    look = BREAKOUT_LOOKBACK_H * 12
+
+    for bar in fine:
+        recent.append(bar)
+        if len(recent) > look + 1:
+            recent.pop(0)
+        h = bisect.bisect_right(closes_at, bar.ts)
+        if h < WARMUP_H:
+            continue
+        if fit_at is None or h - fit_at >= REFIT_H:
+            fit_at = h
+            key = (h, p.zigzag_pct)
+            if cache is not None and key in cache:
+                stats = cache[key]
+            else:
+                stats = wave_stats(hourly[:h], p.zigzag_pct)
+                if cache is not None:
+                    cache[key] = stats
+            gate = score(stats, liq, p.max_cycle_hours)[1] if stats else ["no stats"]
+            tradeable = bool(stats) and not gate and build_plan(
+                stats.last_high, stats.median_drop, stats.median_rise, stats.avg_cycle_hours,
+                liq, pos_usd, p, fee_usd) is not None
+            if stats and pos is None:
+                ref_high, blocked, armed_low = stats.last_high, False, None
+        if not stats or stats.n_cycles < 3 or stats.median_drop <= 0 or stats.median_rise <= 0:
+            continue
+
+        if pos is None:
+            if ref_high is None:
+                ref_high = stats.last_high
+            if bar.h > ref_high:
+                ref_high, blocked, armed_low = bar.h, False, None
+            if not tradeable:
+                continue
+            fill = None
+            if entry == "dip":
+                if blocked:
+                    continue
+                lv = levels(ref_high, stats.median_drop, stats.median_rise, p)
+                if armed_low is None and (bar.c <= lv["stop"] or bar.c < ref_high * (1 - 2 * stats.median_drop)):
+                    continue
+                f, armed_low = _close_entry(bar, lv, bounce, slip, armed_low)
+                if f == "cancel":
+                    blocked = True
+                    continue
+                if f is None or f == "missed":
+                    continue
+                fill = f
+                scale = fill / lv["entry"]
+                stop, tp1, tp2 = lv["stop"] * scale, lv["tp1"] * scale, lv["tp2"] * scale
+            else:  # breakout
+                if len(recent) <= look:
+                    continue
+                # first 5-min close >= 1% above the highest close of the look-back window, not
+                # counting the last hour (so a steady climb inside the hour is not a "breakout")
+                thr = max(c.c for c in recent[:-12]) * 1.01
+                if bar.c < thr or recent[-2].c >= thr:
+                    continue
+                fill = bar.c * (1 + slip)
+                stop_pct = max(p.min_stop_pct, stats.median_drop * p.stop_drop_factor)
+                stop = fill * (1 - stop_pct)
+                tp1 = fill * (1 + stats.median_rise * p.tp1_factor)
+                tp2 = fill * (1 + stats.median_rise * p.tp2_factor)
+            tm = p.time_stop_factor if time_mult is None else time_mult
+            ts_h = time_stop_hours(stats.avg_cycle_hours, p.max_cycle_hours, tm) if tm else None
+            hour_end = (bar.ts // 3600) * 3600 + 3600
+            pos = {"entry": fill, "stop": stop, "tp1": tp1, "tp2": tp2, "half": False, "realized": -fee,
+                   "peak": fill, "trail": trail if trail is not None else trail_pct(stats.median_drop, p),
+                   "time_at": bar.ts + 3600 * ts_h if ts_h else None, "hour_end": hour_end,
+                   "checked": not (hour_cut and entry == "dip")}
+            continue
+
+        e = pos["entry"]
+        closed = False
+        # hour-close confirmation (dip entries): the hourly candle that contains the entry must
+        # touch the zone with its body and close >= its body low * (1 + bounce)
+        if not pos["checked"] and bar.ts + 300 >= pos["hour_end"]:
+            pos["checked"] = True
+            i = bisect.bisect_left([c.ts for c in hourly], pos["hour_end"] - 3600)
+            hb = hourly[i] if i < len(hourly) and hourly[i].ts == pos["hour_end"] - 3600 else None
+            if hb is not None:
+                body_low = min(hb.o, hb.c)
+                ok = body_low <= e / (1 + slip) * 1.0 and hb.c >= body_low * (1 + bounce)
+                if not ok:
+                    part = 0.5 if pos["half"] else 1.0
+                    pos["realized"] += part * ((bar.c - e) / e - 2 * cost_side) - fee
+                    out.append(pos["realized"])
+                    pos, ref_high, blocked = None, bar.h, False
+                    continue
+        if bar.l <= pos["stop"]:
+            px = min(pos["stop"], bar.o)
+            part = 0.5 if pos["half"] else 1.0
+            pos["realized"] += part * ((px - e) / e - 2 * cost_side) - fee
+            closed = True
+        elif exit == "trail":
+            pos["peak"] = max(pos["peak"], bar.c)
+            # sell everything once the price is `trail` below its peak; never below the initial stop
+            pos["stop"] = max(pos["stop"], pos["peak"] * (1 - pos["trail"]))
+            if pos["time_at"] and bar.ts + 300 >= pos["time_at"]:
+                pos["realized"] += (bar.c - e) / e - 2 * cost_side - fee
+                closed = True
+        elif not pos["half"]:
+            if max(bar.o, bar.c) >= pos["tp1"]:
+                pos["realized"] += 0.5 * ((pos["tp1"] - e) / e - 2 * cost_side) - fee
+                pos["half"], pos["peak"] = True, pos["tp1"]
+                pos["stop"] = trailing_stop(max(pos["stop"], e), e, pos["peak"], pos["tp2"], pos["trail"])
+            elif pos["time_at"] and bar.ts + 300 >= pos["time_at"]:
+                pos["realized"] += (bar.c - e) / e - 2 * cost_side - fee
+                closed = True
+        else:
+            pos["peak"] = max(pos["peak"], max(bar.o, bar.c))
+            pos["stop"] = trailing_stop(pos["stop"], e, pos["peak"], pos["tp2"], pos["trail"])
+        if closed:
+            out.append(pos["realized"])
+            pos, ref_high, blocked = None, bar.h, False
+    return out
+
+
+VARIANTS = [
+    ("الحالي: شراء بعد الهبوط، نصف عند الهدف 1 + وقف متحرك", {}),
+    ("بعد الهبوط + قطع عند إغلاق الساعة إن لم تتأكد", {"hour_cut": True}),
+    ("بعد الهبوط، وقف زمني ×3 (أطول)", {"time_mult": 4.5}),
+    ("بعد الهبوط، بلا وقف زمني", {"time_mult": 0}),
+    ("بعد الهبوط، بيع كامل بوقف متحرك 8%", {"exit": "trail", "trail": 0.08, "time_mult": 0}),
+    ("بعد الهبوط، بيع كامل بوقف متحرك 12%", {"exit": "trail", "trail": 0.12, "time_mult": 0}),
+    ("بعد الهبوط، بيع كامل بوقف متحرك 20%", {"exit": "trail", "trail": 0.20, "time_mult": 0}),
+    ("كسر القمة: نصف عند الهدف 1 + وقف متحرك", {"entry": "breakout"}),
+    ("كسر القمة، بيع كامل بوقف متحرك 8%", {"entry": "breakout", "exit": "trail", "trail": 0.08, "time_mult": 0}),
+    ("كسر القمة، بيع كامل بوقف متحرك 12%", {"entry": "breakout", "exit": "trail", "trail": 0.12, "time_mult": 0}),
+    ("كسر القمة، بيع كامل بوقف متحرك 20%", {"entry": "breakout", "exit": "trail", "trail": 0.20, "time_mult": 0}),
+]
+
+
+def _st(r: list[float]) -> dict:
+    if not r:
+        return {"n": 0}
+    return {"n": len(r), "win": sum(1 for x in r if x > 0) / len(r) * 100, "avg": statistics.mean(r),
+            "median": statistics.median(r), "total": sum(r)}
+
+
+def variant_models(datasets: list[tuple], params: dict, pos_usd: float, fee_usd: float, bt_kw: dict,
+                   min_days: float = 2.0) -> dict:
+    known = {f.name for f in fields(StrategyParams)}
+    p = StrategyParams(**{k: v for k, v in params.items() if k in known})
+    bounce = (bt_kw or {}).get("bounce_pct", 0.02)
+    slip = (bt_kw or {}).get("entry_slip", 0.007)
+    series = []
+    for pool, hraw, fraw, liq in datasets:
+        hourly = clean_candles([Candle(*c) for c in hraw])
+        fine = sorted((Candle(*c) for c in fraw), key=lambda c: c.ts)
+        if not fine or len(hourly) < WARMUP_H + 24 or (fine[-1].ts - fine[0].ts) / 86400 < min_days:
+            continue
+        series.append((split_of(pool), [c for c in hourly if c.ts < fine[-1].ts], fine, liq, {}))
+    rows = []
+    for name, kw in VARIANTS:
+        per = {"A": [], "B": []}
+        for side, hourly, fine, liq, cache in series:
+            per[side] += [x * 100 for x in run_variant(hourly, fine, p, liq, pos_usd, fee_usd, bounce=bounce,
+                                                       slip=slip, cache=cache, **kw)]
+        rows.append({"name": name, "a": _st(per["A"]), "b": _st(per["B"]), "all": _st(per["A"] + per["B"])})
+    return {"pools": len(series), "rows": rows}
+
+
+def format_variants(res: dict) -> str:
+    L = [f"🧪 <b>تجارب أفكار مختلفة على شموع 5 دقائق</b> ({res['pools']} مجمع، كل قرار عند إغلاق 5 دقائق، "
+         "نفس العملات والفترة، A/B حسب المجمع)"]
+    if not res["pools"]:
+        return L[0] + "\nلا توجد بيانات كافية."
+    for r in res["rows"]:
+        a = r["all"]
+        if not a["n"]:
+            L.append(f"<b>{r['name']}</b>: لا صفقات")
+            continue
+        good = r["a"]["n"] and r["b"]["n"] and r["a"]["avg"] > 0 and r["b"]["avg"] > 0
+        L.append(f"{'✅' if good else '•'} <b>{r['name']}</b>\n"
+                 f"   {a['n']} صفقة · فوز {a['win']:.0f}% · متوسط {a['avg']:+.2f}% · وسيط {a['median']:+.1f}% · "
+                 f"A {r['a'].get('avg', 0):+.2f}% ({r['a']['n']}) · B {r['b'].get('avg', 0):+.2f}% ({r['b']['n']})")
+    L.append("✅ = رابحة في النصفين معاً. نعتمد فقط ما يبقى رابحاً بوضوح، ونعيد الفحص على بيانات أحدث قبل أي تطبيق.")
+    return "\n".join(L)

@@ -141,6 +141,13 @@ CREATE TABLE IF NOT EXISTS launches (
     data JSONB
 );
 CREATE INDEX IF NOT EXISTS idx_launches_seen ON launches (first_seen);
+CREATE TABLE IF NOT EXISTS snipe_trades (
+    mint TEXT PRIMARY KEY,
+    symbol TEXT,
+    opened_at DOUBLE PRECISION, closed_at DOUBLE PRECISION,
+    entry DOUBLE PRECISION, exit DOUBLE PRECISION, peak DOUBLE PRECISION,
+    ret DOUBLE PRECISION, pnl_usd DOUBLE PRECISION, reason TEXT, info JSONB
+);
 CREATE TABLE IF NOT EXISTS jup_prices (
     mint TEXT NOT NULL,
     ts BIGINT NOT NULL,
@@ -413,6 +420,29 @@ class Database:
             + " AS p6h, " + q.format(h=86400, tol=7200) + " AS p24h, "
             "(SELECT MAX(price) FROM jup_prices j WHERE j.mint=l.mint AND j.ts BETWEEN l.first_seen AND "
             "l.first_seen + 86400) AS peak24h FROM launches l WHERE l.first_seen BETWEEN $1 AND $2", a, b)
+        return [dict(r) for r in rows]
+
+    async def snipe_mints(self) -> set[str]:
+        if not self.pool:
+            return set()
+        return {r["mint"] for r in await self.pool.fetch("SELECT mint FROM snipe_trades")}
+
+    async def snipe_open(self, mint, symbol, ts) -> None:
+        if self.pool:
+            await self.pool.execute("INSERT INTO snipe_trades (mint, symbol, opened_at) VALUES ($1,$2,$3) "
+                                    "ON CONFLICT (mint) DO NOTHING", mint, symbol, ts)
+
+    async def snipe_close(self, mint, ts, entry, exit_px, peak, ret, pnl, reason, info) -> None:
+        if self.pool:
+            await self.pool.execute(
+                "UPDATE snipe_trades SET closed_at=$2, entry=$3, exit=$4, peak=$5, ret=$6, pnl_usd=$7, reason=$8, "
+                "info=$9::jsonb WHERE mint=$1", mint, ts, entry, exit_px, peak, ret, pnl, reason,
+                json.dumps(info or {}, default=str))
+
+    async def snipe_closed_since(self, ts) -> list[dict]:
+        if not self.pool:
+            return []
+        rows = await self.pool.fetch("SELECT * FROM snipe_trades WHERE closed_at IS NOT NULL AND closed_at >= $1", ts)
         return [dict(r) for r in rows]
 
     async def jup_min_since(self, mint: str, since_ts: int) -> float | None:

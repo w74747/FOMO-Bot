@@ -1,0 +1,30 @@
+from dataclasses import asdict
+
+from src.analysis.variants import VARIANTS, format_variants, run_variant, variant_models
+from src.config import settings
+from src.trading.strategy import StrategyParams
+from tests.test_finetest import series
+
+
+def test_variants_run_and_differ():
+    p = StrategyParams.from_settings(settings)
+    hourly, fine = series(hours=700, period=30)
+    f = fine[300 * 12:]
+    cur = run_variant(hourly, f, p, 300_000, 20, 0.02)
+    assert len(cur) >= 3
+    trail = run_variant(hourly, f, p, 300_000, 20, 0.02, exit="trail", trail=0.12, time_mult=0)
+    brk = run_variant(hourly, f, p, 300_000, 20, 0.02, entry="breakout")
+    cut = run_variant(hourly, f, p, 300_000, 20, 0.02, hour_cut=True)
+    assert trail and brk and cut is not None
+    assert trail != cur
+
+
+def test_variant_models_format():
+    p = StrategyParams.from_settings(settings)
+    ds = []
+    for i, per in enumerate((26, 30, 34)):
+        h, f = series(period=per)
+        ds.append((f"pool{i}", [tuple(c) for c in h], [tuple(c) for c in f[-12 * 24 * 10:]], 300_000))
+    res = variant_models(ds, asdict(p), 20, 0.02, {"bounce_pct": 0.02, "entry_slip": 0.007})
+    assert res["pools"] == 3 and len(res["rows"]) == len(VARIANTS)
+    assert "كسر القمة" in format_variants(res)

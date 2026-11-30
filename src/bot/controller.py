@@ -64,6 +64,7 @@ COMMANDS = [
     ("flow", "ضغط الشراء والبيع والمحافظ الذكية لعملات المراقبة (تحليل فقط)"),
     ("wallets", "المحافظ الذكية المكتشفة من Birdeye"),
     ("market", "تقرير أعلى 20 عملة ارتفاعاً + فرص البوت (يُحفظ في قاعدة البيانات)"),
+    ("variants", "تجارب أفكار مختلفة (كسر القمة، طرق خروج) على شموع 5 دقائق"),
     ("params", "الإعدادات الحالية للاستراتيجية"),
     ("resetparams", "العودة للإعدادات الافتراضية"),
     ("wallet", "المحفظة الحقيقية والرصيد"),
@@ -130,7 +131,7 @@ class TelegramController:
             "resume": self.cmd_resume, "closeall": self.cmd_closeall, "report": self.cmd_report,
             "collect": self.cmd_collect, "optimize": self.cmd_optimize, "apply": self.cmd_apply,
             "regime": self.cmd_regime, "reconcile": self.cmd_reconcile, "whatif": self.cmd_whatif, "finetest": self.cmd_finetest, "finegrid": self.cmd_finegrid, "flow": self.cmd_flow,
-            "wallets": self.cmd_wallets, "market": self.cmd_market,
+            "wallets": self.cmd_wallets, "market": self.cmd_market, "variants": self.cmd_variants,
             "params": self.cmd_params, "resetparams": self.cmd_resetparams,
             "watch": self.cmd_watch, "unwatch": self.cmd_unwatch, "mylist": self.cmd_mylist,
             "ban": self.cmd_ban, "unban": self.cmd_unban,
@@ -581,7 +582,7 @@ class TelegramController:
                 await self.send(opps)
                 launches = getattr(self, "launches", None)
                 if launches:
-                    await self.send(await launches.report())
+                    await self.send(await launches.report(getattr(self, "sniper", None)))
             except Exception as e:
                 logger.exception("market report failed")
                 await self.send(f"❌ فشل تقرير السوق: {escape(str(e))[:300]}")
@@ -618,6 +619,36 @@ class TelegramController:
             datasets.append((pool, [tuple(c) for c in hourly], [tuple(c) for c in fine],
                              float(liqs.get(pool) or 100_000)))
         return datasets
+
+    async def cmd_variants(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if not self.db.ready:
+            await self._reply(update, "قاعدة البيانات غير متصلة.")
+            return
+        if not self._guard("variants"):
+            await self._reply(update, "⏳ التجارب تعمل بالفعل.")
+            return
+        await self._reply(update, "⏳ أجرب الأفكار المختلفة على شموع 5 دقائق… (دقائق)")
+        self._spawn(self.variants_job())
+
+    async def variants_job(self) -> str | None:
+        from src.analysis.variants import format_variants, variant_models
+        try:
+            datasets = await self._fine_datasets()
+            params = await load_params(self.state, self.s)
+            fee_usd = await self.state.tx_fee_usd(self.s)
+            with ProcessPoolExecutor(max_workers=1) as ex:
+                res = await asyncio.get_running_loop().run_in_executor(
+                    ex, variant_models, datasets, asdict(params), self.s.MAX_POSITION_USD, fee_usd, bt_kwargs(self.s))
+            text_out = format_variants(res)
+            logger.info("VARIANTS\n" + text_out)
+            await self.send(text_out)
+            return text_out
+        except Exception as e:
+            logger.exception("variants failed")
+            await self.send(f"❌ فشلت التجارب: {escape(str(e))[:300]}")
+            return None
+        finally:
+            self._busy.discard("variants")
 
     async def fine_job(self, grid: bool = False) -> str | None:
         from src.analysis.finetest import fine_grid, fine_models, format_fine_grid, format_fine_models
