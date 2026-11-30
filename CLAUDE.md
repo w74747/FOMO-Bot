@@ -187,6 +187,12 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   exits: current / hour_cut (sell at the first hourly close if its body does not confirm the
   bounce) / time stop x3 / no time stop / "trail" = ride the move and sell everything 8/12/20%
   below the peak (Abdullah's idea). One-off variants_v1, /variants.
+  RESULT variants_v1 (2026-11-30 15:42 UTC, 68 pools, ~22 days, per trade A / B): current dip
+  +0.33% (-0.42 / +1.20) is the BEST; hour_cut -1.90% (-2.53 / -1.18: cuts winners); time
+  stop x3 -0.59%; no time stop -0.75%; dip + sell-all trail 8% -0.88%, 12% -0.89%, 20% -0.19%
+  (-1.71 / +1.56); breakout (+TP1/trail) -2.23% (-4.99 / +0.61), breakout trail 8% -2.00%,
+  12% -1.79%, 20% -3.78%. None positive in both halves -> nothing adopted. Remaining
+  candidates: flow / smart-wallet entry gates (12-07) and launches (tracker + paper sniper).
 - LAUNCH SNIPER (Abdullah 2026-11-30, PAPER ONLY, separate table snipe_trades, never the
   paper/live books): LaunchSniper in launches.py. Every 2 min Jupiter toptrending/toptraded 5m:
   coins < 1 day old, liquidity >= 20k$, volume >= 50k$, mint+freeze authority off, not sus,
