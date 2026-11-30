@@ -522,7 +522,7 @@ class Scanner:
                 results.append(a)
                 await self.db.save_analysis(
                     pool.mint, pool.symbol, pool.pool_address, a.score,
-                    a.stats.to_dict() if a.stats else {},
+                    {**(a.stats.to_dict() if a.stats else {}), "reasons": list(a.reasons)},
                     a.bt.to_dict() if a.bt else {},
                     a.plan.to_dict() if a.plan else None,
                 )

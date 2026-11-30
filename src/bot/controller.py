@@ -63,6 +63,7 @@ COMMANDS = [
     ("finegrid", "بحث أفضل الإعدادات على شموع 5 دقائق (تحليل فقط)"),
     ("flow", "ضغط الشراء والبيع والمحافظ الذكية لعملات المراقبة (تحليل فقط)"),
     ("wallets", "المحافظ الذكية المكتشفة من Birdeye"),
+    ("market", "تقرير أعلى 20 عملة ارتفاعاً + فرص البوت (يُحفظ في قاعدة البيانات)"),
     ("params", "الإعدادات الحالية للاستراتيجية"),
     ("resetparams", "العودة للإعدادات الافتراضية"),
     ("wallet", "المحفظة الحقيقية والرصيد"),
@@ -129,7 +130,7 @@ class TelegramController:
             "resume": self.cmd_resume, "closeall": self.cmd_closeall, "report": self.cmd_report,
             "collect": self.cmd_collect, "optimize": self.cmd_optimize, "apply": self.cmd_apply,
             "regime": self.cmd_regime, "reconcile": self.cmd_reconcile, "whatif": self.cmd_whatif, "finetest": self.cmd_finetest, "finegrid": self.cmd_finegrid, "flow": self.cmd_flow,
-            "wallets": self.cmd_wallets,
+            "wallets": self.cmd_wallets, "market": self.cmd_market,
             "params": self.cmd_params, "resetparams": self.cmd_resetparams,
             "watch": self.cmd_watch, "unwatch": self.cmd_unwatch, "mylist": self.cmd_mylist,
             "ban": self.cmd_ban, "unban": self.cmd_unban,
@@ -562,6 +563,28 @@ class TelegramController:
             await self._reply(update, "جمع البيانات غير متاح الآن.")
             return
         await self._reply(update, await flow.flow_report())
+
+    async def cmd_market(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        market = getattr(self, "market", None)
+        if not market or not self.db.ready:
+            await self._reply(update, "التقرير غير متاح الآن.")
+            return
+        if not self._guard("market"):
+            await self._reply(update, "⏳ التقرير قيد الإعداد.")
+            return
+        await self._reply(update, "⏳ أجهّز تقرير السوق وفرص البوت…")
+
+        async def job():
+            try:
+                movers, opps = await market.run()
+                await self.send(movers)
+                await self.send(opps)
+            except Exception as e:
+                logger.exception("market report failed")
+                await self.send(f"❌ فشل تقرير السوق: {escape(str(e))[:300]}")
+            finally:
+                self._busy.discard("market")
+        self._spawn(job())
 
     async def cmd_wallets(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         flow = getattr(self, "flow", None)

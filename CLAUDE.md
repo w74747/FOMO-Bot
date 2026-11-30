@@ -52,8 +52,8 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   new high (shadow bt_blocked). Liquidity-collapse bans (72 h) stay.
 
 ## Workflow
-- Tests: `python -m pytest -q` and `python -m pyflakes src tests` (120 passing as of
-  2026-11-29). Check for "FAILED" explicitly before committing.
+- Tests: `python -m pytest -q` and `python -m pyflakes src tests` (123 passing as of
+  2026-11-30). Check for "FAILED" explicitly before committing.
 - Commit to feature/wave-scanner, push it and push it to main (Railway deploys main).
   After deploy, read Railway logs (startup, "strategy health", "shadow:" lines).
 - Telegram "Conflict: terminated by other getUpdates" right after a deploy is the old
@@ -155,6 +155,17 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   5-min close +0.35%/trade (A -0.28 / B +1.06), unchanged. RECOMMENDATION GIVEN: stay paper,
   do NOT re-enable /live auto; next: flow / smart-wallet entry signals on the 5-min model
   (~2026-12-07, scheduled check-in), plus time-stop length in the 5-min grid.
+
+- DAILY MARKET REPORTS (Abdullah 2026-11-30, research only): src/analysis/market.py
+  MarketReporter, daily at DAILY_REPORT_HOUR_UTC:05 (+ one-off market_v1, command /market).
+  (1) top 20 risers (24 h) from Jupiter toptrending/toptraded/toporganicscore 24h+6h (raw
+  Tokens V2 records via jupiter.top_tokens_raw), liquidity >= 20k$, volume >= 50k$: numbers,
+  age, inferred reasons (new/graduated/old revival/volume vs liquidity/buy pressure/holders/
+  liquidity/X likes/last-hour spike/low organic) and the bot's status (traded, watched,
+  rejected + why, prefiltered + why, not scanned) -> table market_movers (raw record in data).
+  (2) bot opportunities: coins the scan accepted in 24 h + watchlist, with wave stats,
+  back-test, market numbers, trades/PnL, in top-20 -> table bot_opportunities. Since 11-30
+  token_analyses.stats also stores the scan's rejection "reasons".
 
 ## State before 2026-11-27 (history)
 - Live trading OFF: the autopilot (/live auto, still enabled) switched it off on 2026-11-24

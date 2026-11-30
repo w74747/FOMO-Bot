@@ -105,6 +105,21 @@ class JupiterClient:
         """category: toptraded | toporganicscore | toptrending."""
         return await self._tokens_get(f"/{category}/{interval}", {"limit": limit})
 
+    async def _tokens_raw(self, path: str, params: dict | None = None) -> list[dict]:
+        data = await self.http.get_json(f"{self.base}/tokens/v2{path}", params=params,
+                                        headers=self.headers, limiter=self.limiter, retries=2)
+        return [t for t in data if isinstance(t, dict)] if isinstance(data, list) else []
+
+    async def top_tokens_raw(self, category: str, interval: str = "24h", limit: int = 100) -> list[dict]:
+        """Unparsed Tokens V2 records (all stats fields), for the market reports."""
+        return await self._tokens_raw(f"/{category}/{interval}", {"limit": limit})
+
+    async def token_info_raw(self, mints: list[str]) -> list[dict]:
+        out: list[dict] = []
+        for i in range(0, len(mints), 100):
+            out += await self._tokens_raw("/search", {"query": ",".join(mints[i:i + 100])})
+        return out
+
     async def token_info(self, mints: list[str]) -> list[dict]:
         out: list[dict] = []
         for i in range(0, len(mints), 100):

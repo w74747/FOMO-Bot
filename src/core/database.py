@@ -102,6 +102,32 @@ CREATE TABLE IF NOT EXISTS smart_wallets (
     tags TEXT,
     PRIMARY KEY (wallet, mint)
 );
+CREATE TABLE IF NOT EXISTS market_movers (
+    day DATE NOT NULL,
+    rank INTEGER NOT NULL,
+    mint TEXT NOT NULL,
+    symbol TEXT,
+    chg_24h DOUBLE PRECISION, chg_6h DOUBLE PRECISION, chg_1h DOUBLE PRECISION,
+    price DOUBLE PRECISION, mcap DOUBLE PRECISION, liquidity DOUBLE PRECISION, liq_chg_24h DOUBLE PRECISION,
+    volume_24h DOUBLE PRECISION, buy_share DOUBLE PRECISION, organic_share DOUBLE PRECISION,
+    traders INTEGER, net_buyers INTEGER, holders INTEGER, holder_chg_24h DOUBLE PRECISION,
+    age_days DOUBLE PRECISION, launchpad TEXT, organic_score DOUBLE PRECISION,
+    ct_likes INTEGER, smart_ct_likes INTEGER,
+    reasons TEXT, bot_status TEXT,
+    data JSONB,
+    PRIMARY KEY (day, mint)
+);
+CREATE TABLE IF NOT EXISTS bot_opportunities (
+    day DATE NOT NULL,
+    mint TEXT NOT NULL,
+    symbol TEXT,
+    score DOUBLE PRECISION,
+    age_days DOUBLE PRECISION, liquidity DOUBLE PRECISION, volume_24h DOUBLE PRECISION,
+    chg_24h DOUBLE PRECISION, buy_share DOUBLE PRECISION, holder_chg_24h DOUBLE PRECISION,
+    trades INTEGER, pnl_usd DOUBLE PRECISION, in_movers BOOLEAN,
+    stats JSONB, backtest JSONB, market JSONB,
+    PRIMARY KEY (day, mint)
+);
 CREATE TABLE IF NOT EXISTS jup_prices (
     mint TEXT NOT NULL,
     ts BIGINT NOT NULL,
@@ -319,6 +345,50 @@ class Database:
             "WHERE pnl > 0 AND tags NOT ILIKE '%bot%' AND tags NOT ILIKE '%sniper%' AND tags NOT ILIKE '%arbitrage%' "
             "GROUP BY wallet HAVING COUNT(*) >= $1 ORDER BY COUNT(*) DESC, SUM(pnl) DESC", min_coins)
         return [dict(r) for r in rows]
+
+    # ------------------------------------------------------------ daily market reports
+    async def trades_since(self, since) -> list[dict]:
+        if not self.pool:
+            return []
+        rows = await self.pool.fetch("SELECT * FROM paper_trades WHERE created_at >= $1 ORDER BY created_at", since)
+        return [dict(r) for r in rows]
+
+    async def save_movers(self, day, movers: list[dict]) -> None:
+        if not self.pool or not movers:
+            return
+        cols = ("chg_24h", "chg_6h", "chg_1h", "price", "mcap", "liquidity", "liq_chg_24h", "volume_24h",
+                "buy_share", "organic_share", "traders", "net_buyers", "holders", "holder_chg_24h", "age_days",
+                "launchpad", "organic_score", "ct_likes", "smart_ct_likes")
+        try:
+            async with self.pool.acquire() as conn:
+                await conn.executemany(
+                    "INSERT INTO market_movers (day, rank, mint, symbol, " + ", ".join(cols) +
+                    ", reasons, bot_status, data) VALUES (" + ",".join(f"${i}" for i in range(1, len(cols) + 8)) +
+                    "::jsonb) ON CONFLICT (day, mint) DO NOTHING",
+                    [(day, i, m["mint"], m["symbol"], *[m.get(c) for c in cols], " | ".join(m.get("reasons") or []),
+                      m.get("bot_status"), json.dumps(m.get("record") or {}, default=str))
+                     for i, m in enumerate(movers, 1)])
+        except Exception as e:
+            logger.error(f"save_movers failed: {e}")
+
+    async def save_opportunities(self, day, opps: list[dict]) -> None:
+        if not self.pool or not opps:
+            return
+        try:
+            async with self.pool.acquire() as conn:
+                await conn.executemany(
+                    "INSERT INTO bot_opportunities (day, mint, symbol, score, age_days, liquidity, volume_24h, chg_24h, "
+                    "buy_share, holder_chg_24h, trades, pnl_usd, in_movers, stats, backtest, market) VALUES "
+                    "($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15::jsonb,$16::jsonb) "
+                    "ON CONFLICT (day, mint) DO NOTHING",
+                    [(day, o["mint"], o["symbol"], o["score"], o.get("age_days"), o.get("liquidity"), o.get("volume_24h"),
+                      o.get("chg_24h"), o.get("buy_share"), o.get("holder_chg_24h"), o["trades"], o["pnl"],
+                      o["in_movers"], json.dumps(o.get("stats") or {}, default=str),
+                      json.dumps(o.get("bt") or {}, default=str),
+                      json.dumps({k: v for k, v in (o.get("market") or {}).items() if k != "record"}, default=str))
+                     for o in opps])
+        except Exception as e:
+            logger.error(f"save_opportunities failed: {e}")
 
     async def tracked_pools(self, min_candles: int = 300) -> list[dict]:
         if not self.pool:

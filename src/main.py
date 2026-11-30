@@ -207,6 +207,40 @@ async def main():
                 logger.warning(f"smart wallets failed: {e}")
             await asyncio.sleep(86400)
 
+    from src.analysis.market import MarketReporter
+    market = MarketReporter(db, jupiter, state, settings)
+    tg.market = market
+
+    async def market_report_loop():
+        """Daily, 5 min after the performance report: top 20 risers + the bot's opportunities."""
+        from datetime import datetime, timedelta, timezone
+        while True:
+            now = datetime.now(timezone.utc)
+            nxt = now.replace(hour=settings.DAILY_REPORT_HOUR_UTC, minute=5, second=0, microsecond=0)
+            if nxt <= now:
+                nxt += timedelta(days=1)
+            await asyncio.sleep((nxt - now).total_seconds())
+            try:
+                if db.ready:
+                    movers, opps = await market.run()
+                    await tg.send(movers)
+                    await tg.send(opps)
+            except Exception as e:
+                logger.exception(f"market report failed: {e}")
+
+    async def market_once():
+        await asyncio.sleep(480)
+        if db.ready and not await state.get_meta("market_v1") and tg._guard("market"):
+            try:
+                movers, opps = await market.run()
+                await tg.send(movers)
+                await tg.send(opps)
+                await state.set_meta("market_v1", "done")
+            except Exception as e:
+                logger.exception(f"market report failed: {e}")
+            finally:
+                tg._busy.discard("market")
+
     async def fine_loop():
         """5-minute candles for the fine back-test: backfill, then top up every hour. The first
         complete backfill sends the 5-minute test once (finetest_v1)."""
@@ -382,6 +416,8 @@ async def main():
         asyncio.create_task(entry_mode_once(), name="entry-mode-once"),
         asyncio.create_task(fine_loop(), name="fine-candles"),
         asyncio.create_task(flow_loop(), name="flow"),
+        asyncio.create_task(market_report_loop(), name="market-report"),
+        asyncio.create_task(market_once(), name="market-once"),
         asyncio.create_task(smart_loop(), name="smart-wallets"),
         asyncio.create_task(reconcile_once(), name="reconcile-once"),
         asyncio.create_task(autopilot_loop(), name="autopilot"),
