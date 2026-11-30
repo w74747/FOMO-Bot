@@ -52,7 +52,7 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   new high (shadow bt_blocked). Liquidity-collapse bans (72 h) stay.
 
 ## Workflow
-- Tests: `python -m pytest -q` and `python -m pyflakes src tests` (123 passing as of
+- Tests: `python -m pytest -q` and `python -m pyflakes src tests` (125 passing as of
   2026-11-30). Check for "FAILED" explicitly before committing.
 - Commit to feature/wave-scanner, push it and push it to main (Railway deploys main).
   After deploy, read Railway logs (startup, "strategy health", "shadow:" lines).
@@ -166,6 +166,20 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   (2) bot opportunities: coins the scan accepted in 24 h + watchlist, with wave stats,
   back-test, market numbers, trades/PnL, in top-20 -> table bot_opportunities. Since 11-30
   token_analyses.stats also stores the scan's rejection "reasons".
+  v2 (same day, after the first report): organic-share warning removed (it fired on all 20;
+  shown as a number until calibrated); extra section "our market" = top 10 risers aged >= 7 days
+  (market_movers.in_top20 / in_old10); watched coins that rose without a trade get the reason
+  from 1-min jup_prices (never dipped to the entry level / broke the stop / shadow blocked / no
+  2% bounce). First report: 6 of the top 8 were < 1 day old pump.fun graduates (+2000..13000%);
+  old coins rose +27..51% (one wave); watched Huss +36% and Rings +27% were not bought.
+- NEW-LAUNCH TRACKER (Abdullah 2026-11-30: "don't miss the +2000% launches"; research only, no
+  trading): src/analysis/launches.py. Every 15 min Jupiter toptrending/toptraded/toporganic 1h
+  (+ trending 6h): coins < 2 days old with liquidity >= 20k$ and volume >= 50k$ -> table
+  launches (numbers at first sight + raw record); their price every 5 min for 3 days into
+  jup_prices (low-priority Jupiter calls). Daily (with /market): launches seen in 24 h and what
+  buying at first sight gave after 1 h / 6 h / 24 h (median, mean, share +50% / -50%, 24 h peak,
+  count with no price = dead, which makes the numbers look better than reality). After ~2 weeks:
+  test simple launch rules (buy pressure, holder growth, graduation age) before any use.
 
 ## State before 2026-11-27 (history)
 - Live trading OFF: the autopilot (/live auto, still enabled) switched it off on 2026-11-24

@@ -133,6 +133,12 @@ class Settings(BaseSettings):
     # Budget on Basic (100k): core ~6k + 5-min top-up every FINE_EVERY_MIN (~15k) + trades for
     # FLOW_MAX_POOLS every FLOW_EVERY_MIN (~52k) = ~73k/month.
     FINE_EVERY_MIN: float = 180.0
+    # New-launch tracker (research only): discovery every LAUNCH_EVERY_MIN (4 Jupiter calls),
+    # prices of launches seen in the last LAUNCH_TRACK_DAYS every LAUNCH_PRICE_EVERY_MIN (low priority)
+    LAUNCH_TRACK: bool = True
+    LAUNCH_EVERY_MIN: float = 15.0
+    LAUNCH_PRICE_EVERY_MIN: float = 5.0
+    LAUNCH_TRACK_DAYS: float = 3.0
     FINE_COLLECT: bool = True
     FINE_ACTIVE_HOURS: float = 48.0
     FINE_MAX_POOLS: int = 150

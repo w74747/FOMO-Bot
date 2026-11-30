@@ -579,6 +579,9 @@ class TelegramController:
                 movers, opps = await market.run()
                 await self.send(movers)
                 await self.send(opps)
+                launches = getattr(self, "launches", None)
+                if launches:
+                    await self.send(await launches.report())
             except Exception as e:
                 logger.exception("market report failed")
                 await self.send(f"❌ فشل تقرير السوق: {escape(str(e))[:300]}")

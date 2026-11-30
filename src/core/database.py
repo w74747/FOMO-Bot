@@ -117,6 +117,8 @@ CREATE TABLE IF NOT EXISTS market_movers (
     data JSONB,
     PRIMARY KEY (day, mint)
 );
+ALTER TABLE market_movers ADD COLUMN IF NOT EXISTS in_top20 BOOLEAN;
+ALTER TABLE market_movers ADD COLUMN IF NOT EXISTS in_old10 BOOLEAN;
 CREATE TABLE IF NOT EXISTS bot_opportunities (
     day DATE NOT NULL,
     mint TEXT NOT NULL,
@@ -128,6 +130,17 @@ CREATE TABLE IF NOT EXISTS bot_opportunities (
     stats JSONB, backtest JSONB, market JSONB,
     PRIMARY KEY (day, mint)
 );
+CREATE TABLE IF NOT EXISTS launches (
+    mint TEXT PRIMARY KEY,
+    symbol TEXT,
+    first_seen BIGINT NOT NULL,
+    age_days DOUBLE PRECISION, created_at DOUBLE PRECISION, graduated_at DOUBLE PRECISION, launchpad TEXT,
+    price0 DOUBLE PRECISION, mcap0 DOUBLE PRECISION, liq0 DOUBLE PRECISION, vol24_0 DOUBLE PRECISION,
+    chg1h_0 DOUBLE PRECISION, chg24h_0 DOUBLE PRECISION, buy_share0 DOUBLE PRECISION, organic_share0 DOUBLE PRECISION,
+    holders0 INTEGER, traders0 INTEGER, ct_likes0 INTEGER,
+    data JSONB
+);
+CREATE INDEX IF NOT EXISTS idx_launches_seen ON launches (first_seen);
 CREATE TABLE IF NOT EXISTS jup_prices (
     mint TEXT NOT NULL,
     ts BIGINT NOT NULL,
@@ -353,12 +366,66 @@ class Database:
         rows = await self.pool.fetch("SELECT * FROM paper_trades WHERE created_at >= $1 ORDER BY created_at", since)
         return [dict(r) for r in rows]
 
+    # ------------------------------------------------------------ new-launch tracker
+    async def launch_mints(self, since_ts: int | None = None) -> set[str]:
+        if not self.pool:
+            return set()
+        if since_ts is None:
+            rows = await self.pool.fetch("SELECT mint FROM launches")
+        else:
+            rows = await self.pool.fetch("SELECT mint FROM launches WHERE first_seen >= $1", since_ts)
+        return {r["mint"] for r in rows}
+
+    async def save_launches(self, ts: int, ms: list[dict]) -> None:
+        if not self.pool or not ms:
+            return
+        try:
+            async with self.pool.acquire() as conn:
+                await conn.executemany(
+                    "INSERT INTO launches (mint, symbol, first_seen, age_days, created_at, graduated_at, launchpad, "
+                    "price0, mcap0, liq0, vol24_0, chg1h_0, chg24h_0, buy_share0, organic_share0, holders0, traders0, "
+                    "ct_likes0, data) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19::jsonb) "
+                    "ON CONFLICT (mint) DO NOTHING",
+                    [(m["mint"], m["symbol"], ts, m.get("age_days"), m.get("created_at"), m.get("graduated_at"),
+                      m.get("launchpad"), m["price"], m["mcap"], m["liquidity"], m["volume_24h"], m["chg_1h"],
+                      m["chg_24h"], m.get("buy_share"), m.get("organic_share"), m["holders"], m["traders"],
+                      m["ct_likes"], json.dumps(m.get("record") or {}, default=str)) for m in ms])
+        except Exception as e:
+            logger.error(f"save_launches failed: {e}")
+
+    async def launches_between(self, a: int, b: int) -> list[dict]:
+        if not self.pool:
+            return []
+        rows = await self.pool.fetch(
+            "SELECT symbol, age_days, mcap0 AS mcap, liq0 AS liquidity, buy_share0 AS buy_share, holders0 AS holders, "
+            "chg24h_0 AS chg_24h FROM launches WHERE first_seen BETWEEN $1 AND $2", a, b)
+        return [dict(r) for r in rows]
+
+    async def launch_outcomes(self, a: int, b: int) -> list[dict]:
+        """Price after 1 h / 6 h / 24 h (first Jupiter price within +30 min / +1 h / +2 h of the mark)
+        and the 24 h peak, for launches first seen between a and b."""
+        if not self.pool:
+            return []
+        q = ("(SELECT price FROM jup_prices j WHERE j.mint=l.mint AND j.ts >= l.first_seen + {h} "
+             "AND j.ts <= l.first_seen + {h} + {tol} ORDER BY j.ts LIMIT 1)")
+        rows = await self.pool.fetch(
+            "SELECT l.mint, l.price0, " + q.format(h=3600, tol=1800) + " AS p1h, " + q.format(h=21600, tol=3600)
+            + " AS p6h, " + q.format(h=86400, tol=7200) + " AS p24h, "
+            "(SELECT MAX(price) FROM jup_prices j WHERE j.mint=l.mint AND j.ts BETWEEN l.first_seen AND "
+            "l.first_seen + 86400) AS peak24h FROM launches l WHERE l.first_seen BETWEEN $1 AND $2", a, b)
+        return [dict(r) for r in rows]
+
+    async def jup_min_since(self, mint: str, since_ts: int) -> float | None:
+        if not self.pool:
+            return None
+        return await self.pool.fetchval("SELECT MIN(price) FROM jup_prices WHERE mint=$1 AND ts >= $2", mint, since_ts)
+
     async def save_movers(self, day, movers: list[dict]) -> None:
         if not self.pool or not movers:
             return
         cols = ("chg_24h", "chg_6h", "chg_1h", "price", "mcap", "liquidity", "liq_chg_24h", "volume_24h",
                 "buy_share", "organic_share", "traders", "net_buyers", "holders", "holder_chg_24h", "age_days",
-                "launchpad", "organic_score", "ct_likes", "smart_ct_likes")
+                "launchpad", "organic_score", "ct_likes", "smart_ct_likes", "in_top20", "in_old10")
         try:
             async with self.pool.acquire() as conn:
                 await conn.executemany(

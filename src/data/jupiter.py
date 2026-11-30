@@ -68,7 +68,7 @@ class JupiterClient:
             self.limiter = PriorityLimiter(28, 12)
 
     # ------------------------------------------------------------ prices
-    async def prices(self, mints: list[str]) -> dict[str, dict]:
+    async def prices(self, mints: list[str], high: bool = True) -> dict[str, dict]:
         """Returns {mint: {"price", "liquidity", "change24h"}}. Mints without a reliable
         price are simply missing from the result."""
         out: dict[str, dict] = {}
@@ -78,7 +78,7 @@ class JupiterClient:
             try:
                 data = await self.http.get_json(
                     f"{self.base}/price/v3", params={"ids": ",".join(chunk)},
-                    headers=self.headers, limiter=self.limiter, retries=2, high=True, max_delay=3.0,
+                    headers=self.headers, limiter=self.limiter, retries=2, high=high, max_delay=3.0 if high else None,
                 )
             except HttpError as e:
                 logger.warning(f"Jupiter price error: {e}")

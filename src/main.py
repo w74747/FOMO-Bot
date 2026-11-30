@@ -211,6 +211,26 @@ async def main():
     market = MarketReporter(db, jupiter, state, settings)
     tg.market = market
 
+    from src.analysis.launches import LaunchTracker
+    launches = LaunchTracker(db, jupiter, settings)
+    tg.launches = launches
+
+    async def launch_loop():
+        await asyncio.sleep(240)
+        last_disc = 0.0
+        while settings.LAUNCH_TRACK:
+            try:
+                if db.ready:
+                    if time.time() - last_disc >= settings.LAUNCH_EVERY_MIN * 60:
+                        n = await launches.discover()
+                        last_disc = time.time()
+                        if n:
+                            logger.info(f"launches: {n} new coins recorded")
+                    await launches.track()
+            except Exception as e:
+                logger.warning(f"launch tracker: {e}")
+            await asyncio.sleep(settings.LAUNCH_PRICE_EVERY_MIN * 60)
+
     async def market_report_loop():
         """Daily, 5 min after the performance report: top 20 risers + the bot's opportunities."""
         from datetime import datetime, timedelta, timezone
@@ -225,6 +245,7 @@ async def main():
                     movers, opps = await market.run()
                     await tg.send(movers)
                     await tg.send(opps)
+                    await tg.send(await launches.report())
             except Exception as e:
                 logger.exception(f"market report failed: {e}")
 
@@ -417,6 +438,7 @@ async def main():
         asyncio.create_task(fine_loop(), name="fine-candles"),
         asyncio.create_task(flow_loop(), name="flow"),
         asyncio.create_task(market_report_loop(), name="market-report"),
+        asyncio.create_task(launch_loop(), name="launches"),
         asyncio.create_task(market_once(), name="market-once"),
         asyncio.create_task(smart_loop(), name="smart-wallets"),
         asyncio.create_task(reconcile_once(), name="reconcile-once"),

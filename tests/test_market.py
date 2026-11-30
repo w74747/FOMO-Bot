@@ -69,6 +69,9 @@ class _DB:
                 {"mint": "B", "symbol": "BBB", "score": 40, "stats": {"reasons": ["trend down"]}, "backtest": {},
                  "plan": None, "scanned_at": now - timedelta(hours=3)}]
 
+    async def jup_min_since(self, mint, since_ts):
+        return 0.02                               # WAV never dipped to its entry level (1.0 * 0.01)
+
     async def save_movers(self, day, movers):
         self.movers = movers
 
@@ -79,7 +82,7 @@ class _DB:
 async def test_market_reporter_run():
     recs = [rec("A", "AAA", 150), rec("B", "BBB", 200), rec("W", "WAV", 10), rec("Y", "YNG", 90, age_h=1)]
     state = StateManager(client=fakeredis.aioredis.FakeRedis(decode_responses=True))
-    await state.set_watch_item("W", {"pool": "P", "symbol": "WAV"})
+    await state.set_watch_item("W", {"pool": "P", "symbol": "WAV", "entry": 0.008, "stop": 0.006})
     db = _DB()
     mr = MarketReporter(db, _Jup(recs), state, settings)
     movers_txt, opps_txt = await mr.run()
@@ -88,6 +91,10 @@ async def test_market_reporter_run():
     assert "استبعدها المسح" in st["YNG"]           # 1 hour old: too young
     assert [o["symbol"] for o in db.opps] == ["WAV"] and db.opps[0]["in_movers"]
     assert "أعلى 4 عملة" in movers_txt and "فرص البوت" in opps_txt
+    assert "لم يهبط لمستوى الشراء" in st["WAV"]
+    assert "سوقنا" in movers_txt and "عضوي" in movers_txt
+    flags = {m["symbol"]: (m["in_top20"], m["in_old10"]) for m in db.movers}
+    assert flags["YNG"] == (True, False) and flags["AAA"] == (True, False)   # 48 h old: not in the 7-day list
     assert format_opportunities([], {"traded": 0, "pnl": 0, "in_movers": 0, "avg_chg": 0})
     assert format_movers([], {"young": 0, "lt7": 0, "old": 0, "watched": 0, "traded": 0})
     assert time.time()

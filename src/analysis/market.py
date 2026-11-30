@@ -91,12 +91,10 @@ def reasons(m: dict, now: float | None = None) -> list[str]:
         out.append(f"اهتمام على X: {m['ct_likes']} إعجاب ({m['smart_ct_likes']} من حسابات مؤثرة)")
     if m["chg_24h"] > 0 and m["chg_1h"] >= 0.5 * m["chg_24h"] and m["chg_1h"] >= 20:
         out.append(f"معظم الارتفاع في آخر ساعة (+{m['chg_1h']:.0f}%)")
-    if m.get("organic_share") is not None and m["organic_share"] < 0.3:
-        out.append(f"⚠️ تداول عضوي قليل ({m['organic_share']*100:.0f}%): قد يكون مصطنعاً")
     return out or ["لا مؤشر واضح في الأرقام (قد يكون خبراً أو حملة خارج السلسلة)"]
 
 
-def pick_movers(records: list[dict], n: int = 20, now: float | None = None) -> list[dict]:
+def pick_movers(records: list[dict], n: int = 20, now: float | None = None, min_age_days: float = 0.0) -> list[dict]:
     from src.analysis.scanner import EXCLUDED_MINTS, EXCLUDED_SYMBOLS, QUOTE_SYMBOLS  # noqa: F401
     seen, out = set(), []
     for t in records:
@@ -108,6 +106,8 @@ def pick_movers(records: list[dict], n: int = 20, now: float | None = None) -> l
         if m["mint"] in EXCLUDED_MINTS or sym in QUOTE_SYMBOLS or sym in EXCLUDED_SYMBOLS or "USD" in sym:
             continue
         if m["liquidity"] < MOVER_MIN_LIQ or m["volume_24h"] < MOVER_MIN_VOL:
+            continue
+        if min_age_days and (m.get("age_days") is None or m["age_days"] < min_age_days):
             continue
         m["record"] = t
         out.append(m)
@@ -130,20 +130,31 @@ def _age(d) -> str:
     return f"{d*24:.0f} ساعة" if d < 1 else f"{d:.0f} يوم"
 
 
-def format_movers(movers: list[dict], summary: dict) -> str:
-    L = [f"🚀 <b>أعلى {len(movers)} عملة ارتفاعاً (24 ساعة)</b> — من قوائم Jupiter الأكثر تداولاً/رواجاً، "
-         f"سيولة ≥ {_usd(MOVER_MIN_LIQ)} وحجم ≥ {_usd(MOVER_MIN_VOL)}"]
+def _mover_lines(movers: list[dict]) -> list[str]:
+    L = []
     for i, m in enumerate(movers, 1):
         bs = f"{m['buy_share']*100:.0f}%" if m.get("buy_share") is not None else "-"
+        org = f" · عضوي {m['organic_share']*100:.0f}%" if m.get("organic_share") is not None else ""
         L.append(f"\n{i}. <b>{escape(m['symbol'])}</b> {m['chg_24h']:+.0f}% (6س {m['chg_6h']:+.0f}% · 1س {m['chg_1h']:+.0f}%)"
                  f" · العمر {_age(m.get('age_days'))}\n"
                  f"   قيمة {_usd(m['mcap'])} · سيولة {_usd(m['liquidity'])} · حجم {_usd(m['volume_24h'])} · "
-                 f"شراء {bs} · متداولون {m['traders']} · ملاك {m['holders']} ({m['holder_chg_24h']:+.0f}%)\n"
+                 f"شراء {bs}{org} · متداولون {m['traders']} · ملاك {m['holders']} ({m['holder_chg_24h']:+.0f}%)\n"
                  f"   🔎 {escape(' · '.join(m['reasons']))}\n"
                  f"   🤖 {escape(m['bot_status'])}")
+    return L
+
+
+def format_movers(movers: list[dict], summary: dict, old: list[dict] | None = None) -> str:
+    L = [f"🚀 <b>أعلى {len(movers)} عملة ارتفاعاً (24 ساعة)</b> — من قوائم Jupiter الأكثر تداولاً/رواجاً، "
+         f"سيولة ≥ {_usd(MOVER_MIN_LIQ)} وحجم ≥ {_usd(MOVER_MIN_VOL)}"]
+    L += _mover_lines(movers)
     L.append(f"\n📌 الخلاصة: أعمار أقل من يوم {summary['young']} · أقل من 7 أيام {summary['lt7']} · "
              f"7 أيام فأكثر {summary['old']} · في قائمة مراقبة البوت {summary['watched']} · تداولها البوت {summary['traded']}")
-    L.append("ℹ️ السبب مستنتج من الأرقام وليس من الأخبار. البيانات محفوظة للتحليل لاحقاً.")
+    if old is not None:
+        L.append(f"\n\n🌊 <b>سوقنا: أعلى {len(old)} عملة عمرها 7 أيام فأكثر</b>")
+        L += _mover_lines(old) if old else ["لا توجد."]
+    L.append("\nℹ️ السبب مستنتج من الأرقام وليس من الأخبار. «عضوي» = حصة الحجم من محافظ يعتبرها Jupiter "
+             "حقيقية (نعاير معناها من البيانات المخزنة). البيانات محفوظة للتحليل لاحقاً.")
     return "\n".join(L)
 
 
@@ -182,7 +193,8 @@ class MarketReporter:
         if mint in held:
             parts.append("لدينا مركز مفتوح")
         if mint in watch:
-            parts.append("في قائمة المراقبة")
+            parts.append("في قائمة المراقبة" + (f" — {await self._why_not(mint, watch[mint])}"
+                                                if mint not in trades and mint not in held else ""))
         if parts:
             return " · ".join(parts)
         a = analyses.get(mint)
@@ -198,6 +210,21 @@ class MarketReporter:
             if rej:
                 return "استبعدها المسح قبل التحليل: " + ar_reason(next(iter(rej)))
         return "تجتاز الفلاتر لكن المسح لم يحللها (لم تظهر في قوائمه أو تجاوزت حد التحليل)"
+
+    async def _why_not(self, mint: str, item: dict) -> str:
+        """Why a watched coin was not bought in the last 24 h (from the 1-min Jupiter prices)."""
+        entry, stop = _n(item.get("entry")), _n(item.get("stop"))
+        low = await self.db.jup_min_since(mint, int(time.time() - 86400))
+        if not entry or low is None:
+            return "لم يُشترَ (لا توجد أسعار كافية لمعرفة السبب)"
+        if low > entry:
+            return f"لم يهبط لمستوى الشراء (أدنى سعر {low/entry*100-100:+.0f}% فوق المستوى): صعد دون هبوط كافٍ"
+        sh = (item.get("shadow") or {}).get("why")
+        if stop and low <= stop:
+            return "هبط تحت الوقف فاعتُبرت الموجة مكسورة (ينتظر قمة جديدة)"
+        if sh and sh != "ok":
+            return f"وصل لمستوى الشراء لكن اختبار الظل منع الدخول ({sh})"
+        return "وصل لمستوى الشراء لكن لم يتأكد الارتداد 2%"
 
     async def _context(self):
         from datetime import timedelta
@@ -227,17 +254,23 @@ class MarketReporter:
             except Exception:
                 continue
         movers = pick_movers(records, 20, now)
+        old = pick_movers(records, 10, now, min_age_days=7)
         watch, held, trades, analyses, since = await self._context()
-        for m in movers:
-            m["reasons"] = reasons(m, now)
-            m["bot_status"] = await self._bot_status(m, watch, held, trades, analyses)
+        for m in movers + old:
+            if "reasons" not in m:
+                m["reasons"] = reasons(m, now)
+                m["bot_status"] = await self._bot_status(m, watch, held, trades, analyses)
+        top_mints, old_mints = {m["mint"] for m in movers}, {m["mint"] for m in old}
+        for m in movers + old:
+            m["in_top20"], m["in_old10"] = m["mint"] in top_mints, m["mint"] in old_mints
         mover_mints = {m["mint"] for m in movers}
         summary = {"young": sum(1 for m in movers if (m.get("age_days") or 0) < 1),
                    "lt7": sum(1 for m in movers if (m.get("age_days") or 0) < 7),
                    "old": sum(1 for m in movers if (m.get("age_days") or 0) >= 7),
                    "watched": sum(1 for m in movers if m["mint"] in watch),
                    "traded": sum(1 for m in movers if m["mint"] in trades)}
-        await self.db.save_movers(day, movers)
+        seen = set()
+        await self.db.save_movers(day, [m for m in movers + old if not (m["mint"] in seen or seen.add(m["mint"]))])
 
         # opportunities: coins the scan accepted in the last 24 h (+ the current watchlist)
         acc = {}
@@ -268,4 +301,4 @@ class MarketReporter:
                 "in_movers": sum(1 for o in opps if o["in_movers"]),
                 "avg_chg": (sum(o["chg_24h"] for o in opps) / len(opps)) if opps else 0.0}
         await self.db.save_opportunities(day, opps)
-        return format_movers(movers, summary), format_opportunities(opps, osum)
+        return format_movers(movers, summary, old), format_opportunities(opps, osum)
