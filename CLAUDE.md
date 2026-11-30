@@ -66,6 +66,12 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   /live auto or live; on 2026-11-30 review the paper trades since the deploy (avg, vs back-test
   via /reconcile) and give Abdullah a recommendation. Re-enabling /live auto resets the kill
   switch baseline (auto_since).
+  11-30 REVIEW SENT (hourly monitor, 2026-11-30 03:25 UTC; do not resend): paper since the
+  11-27 deploy (from logs): 13 closed trades, +12.61$ total, avg +0.97$ (~+4.9%/trade on 20$),
+  median +0.07$ (~0%), 7 win / 6 loss; profit comes from 3 trades (Rings +7.73, BRUH +6.22,
+  paws +4.88), most others time stops near 0. Open: JOB, FLOAT, mihao. Recommendation: stay
+  paper only (13 trades too few; finetest 5-min close ~+0.2%, rule "clearly positive on A and
+  B" not met); Abdullah to re-run /finetest and /reconcile and decide.
 - Lower-lows gate REMOVED 2026-11-27 from score() in waves.py (no rejection; it still lowers the
   score). Downtrend gate kept. Entry desync (Jupiter price vs pool candles) is still open.
 
