@@ -105,7 +105,9 @@ async def test_sniper_buys_safe_launch_and_trails():
     risky = rec("R", "RISK", 300, age_h=5 - now_h, holders_chg=50)
     risky["audit"]["mintAuthorityDisabled"] = False
     weak = rec("W", "WEAK", 300, age_h=5 - now_h, buy=40_000, sell=60_000, holders_chg=50)
-    db, jup, msgs = _SnipeDB(), _SnipeJup([good, risky, weak]), []
+    wash = rec("X", "WASH", 300, age_h=5 - now_h, buy=95_000, sell=5_000, holders_chg=50)   # 95% buys
+    fake = rec("F", "FAKE", 300, age_h=5 - now_h, holders_chg=50, mcap=5e8)                  # 5000x liquidity
+    db, jup, msgs = _SnipeDB(), _SnipeJup([good, risky, weak, wash, fake]), []
 
     async def notify(t):
         msgs.append(t)

@@ -145,6 +145,8 @@ class Settings(BaseSettings):
     SNIPE_POLL_SEC: float = 10.0
     SNIPE_MAX_OPEN: int = 5
     SNIPE_MIN_BUY_SHARE: float = 0.55
+    SNIPE_MAX_BUY_SHARE: float = 0.85  # higher = almost surely bots / wash trading
+    SNIPE_MAX_MCAP_LIQ: float = 100.0  # market cap above 100x liquidity = unreal valuation
     SNIPE_MAX_TOP10: float = 35.0      # % held by the top 10 holders
     SNIPE_STOP: float = 0.25           # initial stop below entry
     SNIPE_TRAIL: float = 0.20          # sell everything this far below the peak

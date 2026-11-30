@@ -196,7 +196,7 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
 - LAUNCH SNIPER (Abdullah 2026-11-30, PAPER ONLY, separate table snipe_trades, never the
   paper/live books): LaunchSniper in launches.py. Every 2 min Jupiter toptrending/toptraded 5m:
   coins < 1 day old, liquidity >= 20k$, volume >= 50k$, mint+freeze authority off, not sus,
-  top10 <= 35%, buy share >= 55%, holders rising -> paper buy 20$ (+2% slip); exits: stop -25%,
+  top10 <= 35%, buy share 55-85%, mcap <= 100x liquidity (added 11-30 after ABR), holders rising -> paper buy 20$ (+2% slip); exits: stop -25%,
   trailing 20% below the peak selling everything, 24 h time stop, no price for 30 min = -100%;
   prices every 10 s (low priority); max 5 open; Telegram messages per trade; summary in the
   launches report. Open positions in Redis meta "snipe_positions".

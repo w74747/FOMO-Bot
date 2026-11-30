@@ -115,7 +115,9 @@ class LaunchSniper:
     """Paper-only sniping of new launches (2026-11-30, Abdullah). Every SNIPE_SCAN_SEC it looks at
     Jupiter's 5-minute trending/traded lists for coins < 1 day old that pass the safety checks
     (mint/freeze authority off, not suspicious, top holders <= SNIPE_MAX_TOP10) with liquidity and
-    volume floors, buy pressure >= SNIPE_MIN_BUY_SHARE and rising holders. It "buys" 20$ at the
+    volume floors, buy pressure between SNIPE_MIN_BUY_SHARE and SNIPE_MAX_BUY_SHARE (above that it
+    is usually bots/wash trading), market cap <= SNIPE_MAX_MCAP_LIQ x liquidity (ABR 11-30: 470M$
+    on 0.76M$ liquidity) and rising holders. It "buys" 20$ at the
     Jupiter price + SNIPE_SLIP, then rides the move: stop SNIPE_STOP below entry, and a trailing
     stop SNIPE_TRAIL below the highest price that sells everything at once; time stop
     SNIPE_MAX_HOURS. Prices every SNIPE_POLL_SEC. A coin without a price for 30 min counts as
@@ -144,7 +146,8 @@ class LaunchSniper:
                 and audit.get("mintAuthorityDisabled") is True and audit.get("freezeAuthorityDisabled") is True
                 and not audit.get("isSus")
                 and (top is None or top <= self.s.SNIPE_MAX_TOP10)
-                and (m.get("buy_share") or 0) >= self.s.SNIPE_MIN_BUY_SHARE
+                and self.s.SNIPE_MIN_BUY_SHARE <= (m.get("buy_share") or 0) <= self.s.SNIPE_MAX_BUY_SHARE
+                and (not m["liquidity"] or m["mcap"] / m["liquidity"] <= self.s.SNIPE_MAX_MCAP_LIQ)
                 and m["holder_chg_24h"] > 0)
 
     async def scan(self) -> list[str]:
