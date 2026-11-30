@@ -246,6 +246,18 @@ async def main():
             await tg.missed_job(send=True, since_dt=datetime(2026, 11, 24, 19, 24, tzinfo=timezone.utc))
             await state.set_meta("check1127", "done")
 
+    async def review_1130_once():
+        """2026-11-30 review: since the paper-only + no-lower-lows deploy (2026-11-27 11:22 UTC):
+        reconcile, missed opportunities, and the 5-minute test on the refreshed data."""
+        from datetime import datetime, timezone
+        await asyncio.sleep(420)
+        if db.ready and not await state.get_meta("review1130") and tg._guard("reconcile"):
+            await tg.reconcile_job(send=True)
+            await tg.missed_job(send=True, since_dt=datetime(2026, 11, 27, 11, 22, tzinfo=timezone.utc))
+            if tg._guard("finetest"):
+                await tg.fine_job()
+            await state.set_meta("review1130", "done")
+
     async def paper_only_once():
         """2026-11-27, Abdullah: paper only for 3 days after dropping the lower-lows gate, then he
         decides on live. Autopilot off (so it cannot start live by itself) and live off."""
@@ -366,6 +378,7 @@ async def main():
         asyncio.create_task(gate_once(), name="gate-once"),
         asyncio.create_task(check_1127_once(), name="check-1127"),
         asyncio.create_task(paper_only_once(), name="paper-only-1127"),
+        asyncio.create_task(review_1130_once(), name="review-1130"),
         asyncio.create_task(entry_mode_once(), name="entry-mode-once"),
         asyncio.create_task(fine_loop(), name="fine-candles"),
         asyncio.create_task(flow_loop(), name="flow"),
