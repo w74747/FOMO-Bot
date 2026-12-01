@@ -273,6 +273,12 @@ async def main():
             if await tg.variants_job():
                 await state.set_meta("variants_v1", "done")
 
+    async def tp_once():
+        await asyncio.sleep(300)
+        if db.ready and not await state.get_meta("tpfixed_v1") and tg._guard("variants"):
+            if await tg.variants_job(tp=True):
+                await state.set_meta("tpfixed_v1", "done")
+
     async def rise_once():
         await asyncio.sleep(300)
         if db.ready and not await state.get_meta("rise_v1"):
@@ -472,6 +478,7 @@ async def main():
         asyncio.create_task(snipe_loop(), name="snipe"),
         asyncio.create_task(variants_once(), name="variants-once"),
         asyncio.create_task(rise_once(), name="rise-once"),
+        asyncio.create_task(tp_once(), name="tp-once"),
         asyncio.create_task(market_once(), name="market-once"),
         asyncio.create_task(smart_loop(), name="smart-wallets"),
         asyncio.create_task(reconcile_once(), name="reconcile-once"),

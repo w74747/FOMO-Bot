@@ -37,6 +37,7 @@ BREAKOUT_LOOKBACK_H = 24
 def run_variant(hourly: list[Candle], fine: list[Candle], p: StrategyParams, liq: float, pos_usd: float,
                 fee_usd: float, *, entry: str = "dip", exit: str = "current", trail: float | None = None,
                 time_mult: float | None = None, hour_cut: bool = False, bounce: float = 0.02,
+                tp: float | None = None, stop_pct: float | None = None,
                 slip: float = 0.007, cache: dict | None = None) -> list[float]:
     if len(hourly) < WARMUP_H + 24 or not fine:
         return []
@@ -98,6 +99,8 @@ def run_variant(hourly: list[Candle], fine: list[Candle], p: StrategyParams, liq
                 fill = f
                 scale = fill / lv["entry"]
                 stop, tp1, tp2 = lv["stop"] * scale, lv["tp1"] * scale, lv["tp2"] * scale
+                if stop_pct is not None:
+                    stop = fill * (1 - stop_pct)
             else:  # breakout
                 if len(recent) <= look:
                     continue
@@ -142,6 +145,15 @@ def run_variant(hourly: list[Candle], fine: list[Candle], p: StrategyParams, liq
             part = 0.5 if pos["half"] else 1.0
             pos["realized"] += part * ((px - e) / e - 2 * cost_side) - fee
             closed = True
+        elif exit == "fixed":
+            # sell everything once a 5-min candle body reaches entry + tp (fill at the target)
+            target = e * (1 + tp)
+            if max(bar.o, bar.c) >= target:
+                pos["realized"] += (target - e) / e - 2 * cost_side - fee
+                closed = True
+            elif pos["time_at"] and bar.ts + 300 >= pos["time_at"]:
+                pos["realized"] += (bar.c - e) / e - 2 * cost_side - fee
+                closed = True
         elif exit == "trail":
             pos["peak"] = max(pos["peak"], bar.c)
             # sell everything once the price is `trail` below its peak; never below the initial stop
@@ -166,6 +178,19 @@ def run_variant(hourly: list[Candle], fine: list[Candle], p: StrategyParams, liq
     return out
 
 
+TP_VARIANTS = [
+    ("الحالي: نصف عند الهدف 1 (~20-30%) + وقف متحرك", {}),
+    ("هدف ثابت 5%: بيع كامل", {"exit": "fixed", "tp": 0.05}),
+    ("هدف ثابت 8%: بيع كامل", {"exit": "fixed", "tp": 0.08}),
+    ("هدف ثابت 10%: بيع كامل", {"exit": "fixed", "tp": 0.10}),
+    ("هدف ثابت 12%: بيع كامل", {"exit": "fixed", "tp": 0.12}),
+    ("هدف 5% + وقف 10%", {"exit": "fixed", "tp": 0.05, "stop_pct": 0.10}),
+    ("هدف 8% + وقف 10%", {"exit": "fixed", "tp": 0.08, "stop_pct": 0.10}),
+    ("هدف 10% + وقف 12%", {"exit": "fixed", "tp": 0.10, "stop_pct": 0.12}),
+    ("هدف 5% بلا وقف زمني", {"exit": "fixed", "tp": 0.05, "time_mult": 0}),
+    ("هدف 8% بلا وقف زمني", {"exit": "fixed", "tp": 0.08, "time_mult": 0}),
+]
+
 VARIANTS = [
     ("الحالي: شراء بعد الهبوط، نصف عند الهدف 1 + وقف متحرك", {}),
     ("بعد الهبوط + قطع عند إغلاق الساعة إن لم تتأكد", {"hour_cut": True}),
@@ -189,7 +214,7 @@ def _st(r: list[float]) -> dict:
 
 
 def variant_models(datasets: list[tuple], params: dict, pos_usd: float, fee_usd: float, bt_kw: dict,
-                   min_days: float = 2.0) -> dict:
+                   min_days: float = 2.0, variants: list | None = None) -> dict:
     known = {f.name for f in fields(StrategyParams)}
     p = StrategyParams(**{k: v for k, v in params.items() if k in known})
     bounce = (bt_kw or {}).get("bounce_pct", 0.02)
@@ -202,7 +227,7 @@ def variant_models(datasets: list[tuple], params: dict, pos_usd: float, fee_usd:
             continue
         series.append((split_of(pool), [c for c in hourly if c.ts < fine[-1].ts], fine, liq, {}))
     rows = []
-    for name, kw in VARIANTS:
+    for name, kw in (variants or VARIANTS):
         per = {"A": [], "B": []}
         for side, hourly, fine, liq, cache in series:
             per[side] += [x * 100 for x in run_variant(hourly, fine, p, liq, pos_usd, fee_usd, bounce=bounce,
@@ -211,8 +236,12 @@ def variant_models(datasets: list[tuple], params: dict, pos_usd: float, fee_usd:
     return {"pools": len(series), "rows": rows}
 
 
-def format_variants(res: dict) -> str:
-    L = [f"🧪 <b>تجارب أفكار مختلفة على شموع 5 دقائق</b> ({res['pools']} مجمع، كل قرار عند إغلاق 5 دقائق، "
+def variant_models_tp(datasets, params, pos_usd, fee_usd, bt_kw):
+    return variant_models(datasets, params, pos_usd, fee_usd, bt_kw, variants=TP_VARIANTS)
+
+
+def format_variants(res: dict, title: str = "تجارب أفكار مختلفة على شموع 5 دقائق") -> str:
+    L = [f"🧪 <b>{title}</b> ({res['pools']} مجمع، كل قرار عند إغلاق 5 دقائق، "
          "نفس العملات والفترة، A/B حسب المجمع)"]
     if not res["pools"]:
         return L[0] + "\nلا توجد بيانات كافية."

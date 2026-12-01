@@ -28,3 +28,15 @@ def test_variant_models_format():
     res = variant_models(ds, asdict(p), 20, 0.02, {"bounce_pct": 0.02, "entry_slip": 0.007})
     assert res["pools"] == 3 and len(res["rows"]) == len(VARIANTS)
     assert "كسر القمة" in format_variants(res)
+
+
+def test_fixed_take_profit_exit():
+    from src.analysis.variants import TP_VARIANTS
+    p = StrategyParams.from_settings(settings)
+    hourly, fine = series(hours=700, period=30)
+    f = fine[300 * 12:]
+    r5 = run_variant(hourly, f, p, 300_000, 20, 0.02, exit="fixed", tp=0.05)
+    assert r5 and max(r5) < 0.05                 # never more than the target minus costs
+    ds = [("pool0", [tuple(c) for c in hourly], [tuple(c) for c in f], 300_000)]
+    res = variant_models(ds, asdict(p), 20, 0.02, {"bounce_pct": 0.02, "entry_slip": 0.007}, variants=TP_VARIANTS)
+    assert len(res["rows"]) == len(TP_VARIANTS)

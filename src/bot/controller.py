@@ -664,16 +664,18 @@ class TelegramController:
         await self._reply(update, "⏳ أجرب الأفكار المختلفة على شموع 5 دقائق… (دقائق)")
         self._spawn(self.variants_job())
 
-    async def variants_job(self) -> str | None:
-        from src.analysis.variants import format_variants, variant_models
+    async def variants_job(self, tp: bool = False) -> str | None:
+        from src.analysis.variants import format_variants, variant_models, variant_models_tp
         try:
             datasets = await self._fine_datasets()
             params = await load_params(self.state, self.s)
             fee_usd = await self.state.tx_fee_usd(self.s)
             with ProcessPoolExecutor(max_workers=1) as ex:
                 res = await asyncio.get_running_loop().run_in_executor(
-                    ex, variant_models, datasets, asdict(params), self.s.MAX_POSITION_USD, fee_usd, bt_kwargs(self.s))
-            text_out = format_variants(res)
+                    ex, variant_models_tp if tp else variant_models, datasets, asdict(params),
+                    self.s.MAX_POSITION_USD, fee_usd, bt_kwargs(self.s))
+            text_out = format_variants(res, "هدف ثابت قريب مقابل الهدف الحالي (شموع 5 دقائق)" if tp
+                                       else "تجارب أفكار مختلفة على شموع 5 دقائق")
             logger.info("VARIANTS\n" + text_out)
             await self.send(text_out)
             return text_out
