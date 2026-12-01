@@ -52,8 +52,8 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   new high (shadow bt_blocked). Liquidity-collapse bans (72 h) stay.
 
 ## Workflow
-- Tests: `python -m pytest -q` and `python -m pyflakes src tests` (128 passing as of
-  2026-11-30). Check for "FAILED" explicitly before committing.
+- Tests: `python -m pytest -q` and `python -m pyflakes src tests` (132 passing as of
+  2026-12-01). Check for "FAILED" explicitly before committing.
 - Commit to feature/wave-scanner, push it and push it to main (Railway deploys main).
   After deploy, read Railway logs (startup, "strategy health", "shadow:" lines).
 - Telegram "Conflict: terminated by other getUpdates" right after a deploy is the old
@@ -193,6 +193,15 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   (-1.71 / +1.56); breakout (+TP1/trail) -2.23% (-4.99 / +0.61), breakout trail 8% -2.00%,
   12% -1.79%, 20% -3.78%. None positive in both halves -> nothing adopted. Remaining
   candidates: flow / smart-wallet entry gates (12-07) and launches (tracker + paper sniper).
+- /rise (2026-12-01, excursion.py, 89 closed positions): realised avg -1.9% / median -7.1%;
+  candle-high peak while held avg +16.4% / median +12.9%; 24 h peak median +14.5%; 84% rose
+  >= 5%. Misleading on its own (candle highs incl. wicks, hourly fallback).
+  Fixed take-profit test (tpfixed_v1, 72 pools, 5-min close, sell all at target): current
+  +0.49% (A -0.01 / B +1.06) still best; TP 5% win 68% but -1.92% (A -1.43 / B -2.52); 8%
+  -1.74%; 10% -1.54%; 12% -1.12%; with 10-12% stops worse (-1.95..-2.68%); without time stop
+  no better. Losers (~32%) average about -14%, eating the small wins. Abdullah proposed TP 5%
+  in paper; NOT applied (recommendation: the edge must come from avoiding the losers = entry
+  gates, 12-07).
 - LAUNCH SNIPER (Abdullah 2026-11-30, PAPER ONLY, separate table snipe_trades, never the
   paper/live books): LaunchSniper in launches.py. Every 2 min Jupiter toptrending/toptraded 5m:
   coins < 1 day old, liquidity >= 20k$, volume >= 50k$, mint+freeze authority off, not sus,
