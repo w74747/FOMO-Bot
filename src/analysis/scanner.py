@@ -198,15 +198,24 @@ class Scanner:
         if not (pages and self.gecko and self.jupiter):
             return []
         mints: list[str] = []
-        for name in ("trending_pools", "top_pools"):
-            fetch = getattr(self.gecko, name, None)
+        lists = [(name, getattr(self.gecko, name, None), pages)
+                 for name in ("trending_pools", "top_pools", "busy_pools")]
+        dex_fetch = getattr(self.gecko, "dex_pools", None)
+        if dex_fetch is not None:
+            for dex in [d.strip() for d in getattr(self.s, "GECKO_DISCOVERY_DEXES", "").split(",") if d.strip()]:
+                lists.append((f"dex {dex}", lambda page, dex=dex: dex_fetch(dex, page),
+                              getattr(self.s, "GECKO_DEX_PAGES", 2)))
+        for name, fetch, n_pages in lists:
             if fetch is None:
                 continue
-            for page in range(1, pages + 1):
+            for page in range(1, n_pages + 1):
                 try:
-                    mints += [p.mint for p in await fetch(page) if p.mint]
+                    got = await fetch(page)
                 except Exception as e:
                     logger.warning(f"gecko discovery {name} p{page}: {e}")
+                    break
+                mints += [p.mint for p in got if p.mint]
+                if len(got) < 20:
                     break
         mints = [m for m in dict.fromkeys(mints) if m not in exclude]
         try:

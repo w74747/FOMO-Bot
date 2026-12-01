@@ -52,7 +52,7 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   new high (shadow bt_blocked). Liquidity-collapse bans (72 h) stay.
 
 ## Workflow
-- Tests: `python -m pytest -q` and `python -m pyflakes src tests` (135 passing as of
+- Tests: `python -m pytest -q` and `python -m pyflakes src tests` (136 passing as of
   2026-12-01). Check for "FAILED" explicitly before committing.
 - Commit to feature/wave-scanner, push it and push it to main (Railway deploys main).
   After deploy, read Railway logs (startup, "strategy health", "shadow:" lines).
@@ -220,7 +220,11 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   paper only): waves.MIN_MEDIAN_DROP = 0.25 in score() (was 8%), so scanner/back-test/shadow/
   live change together; coins like CBUCKS, JOB, mihao, BRUH, CLAUDIA (~20-24% waves) leave the
   watchlist -> fewer trades. Thresholds were picked on this data: judge on paper trades after
-  2026-12-01 ~12:30 UTC.
+  2026-12-01 ~12:30 UTC. After it the watchlist fell to 2 (Huss, Rings) -> Abdullah asked to
+  widen discovery (13:45 UTC): GeckoTerminal trending / top-volume / most-transactions pools
+  10 pages each + top pools of pumpswap, raydium, raydium-clmm, meteora, meteora-damm-v2, orca
+  (3 pages each), pages stop early when short; SCAN_INTERVAL_MIN 240 -> 120. Safety and
+  liquidity filters unchanged. Gecko budget: roughly +10k calls/month (watch the quota).
 
 - LAUNCH SNIPER (Abdullah 2026-11-30, PAPER ONLY, separate table snipe_trades, never the
   paper/live books): LaunchSniper in launches.py. Every 2 min Jupiter toptrending/toptraded 5m:

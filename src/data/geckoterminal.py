@@ -190,6 +190,22 @@ class GeckoClient:
         )
         return parse_pools(data)
 
+    async def busy_pools(self, page: int = 1) -> list[PoolInfo]:
+        """Most traded pools by number of transactions (24 h)."""
+        data = await self._get(
+            f"/networks/{NETWORK}/pools",
+            {"page": page, "sort": "h24_tx_count_desc", "include": "base_token,quote_token"},
+        )
+        return parse_pools(data)
+
+    async def dex_pools(self, dex: str, page: int = 1) -> list[PoolInfo]:
+        """Top pools of one DEX by 24 h volume."""
+        data = await self._get(
+            f"/networks/{NETWORK}/dexes/{dex}/pools",
+            {"page": page, "sort": "h24_volume_usd_desc", "include": "base_token,quote_token"},
+        )
+        return parse_pools(data)
+
     async def trending_pools(self, page: int = 1) -> list[PoolInfo]:
         data = await self._get(f"/networks/{NETWORK}/trending_pools",
                                {"page": page, "include": "base_token,quote_token"})

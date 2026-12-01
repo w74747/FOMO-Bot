@@ -335,3 +335,43 @@ def test_backtest_acceptance_rule():
     assert bt_reject_reason(bt([0.1, 0.05]), settings) is None                 # 2 trades, median > 0
     assert "median" in bt_reject_reason(bt([-0.1, -0.1, 0.9]), settings)       # one big win only
     assert "negative" in bt_reject_reason(bt([0.1, -0.3]), settings)
+
+
+async def test_gecko_discovery_uses_busy_and_dex_lists_and_stops_on_short_pages():
+    from types import SimpleNamespace as NS
+
+    from src.analysis.scanner import Scanner
+
+    calls = []
+
+    class G:
+        async def trending_pools(self, page):
+            calls.append(("trend", page))
+            return [NS(mint=f"T{i}") for i in range(20)] if page == 1 else [NS(mint="T_LAST")]
+
+        async def top_pools(self, page):
+            calls.append(("top", page))
+            return []
+
+        async def busy_pools(self, page):
+            calls.append(("busy", page))
+            return [NS(mint="BUSY")]
+
+        async def dex_pools(self, dex, page):
+            calls.append((dex, page))
+            if dex == "bad":
+                raise RuntimeError("404")
+            return [NS(mint=f"D_{dex}")]
+
+    class J:
+        async def token_info(self, mints):
+            return [{"mint": m, "symbol": m} for m in mints]
+
+    import fakeredis.aioredis as fr
+    s = settings.model_copy(update={"GECKO_DISCOVERY_PAGES": 5, "GECKO_DISCOVERY_DEXES": "bad,raydium",
+                                    "GECKO_DEX_PAGES": 3})
+    sc = Scanner(G(), None, StateManager(client=fr.FakeRedis(decode_responses=True)), None, s, jupiter=J())
+    out = {t["mint"] for t in await sc.gecko_tokens(set())}
+    assert {"T0", "T_LAST", "BUSY", "D_raydium"} <= out
+    assert ("trend", 3) not in calls and ("top", 2) not in calls and ("busy", 2) not in calls
+    assert ("bad", 2) not in calls and ("raydium", 2) not in calls
