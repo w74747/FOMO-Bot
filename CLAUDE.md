@@ -52,7 +52,7 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   new high (shadow bt_blocked). Liquidity-collapse bans (72 h) stay.
 
 ## Workflow
-- Tests: `python -m pytest -q` and `python -m pyflakes src tests` (132 passing as of
+- Tests: `python -m pytest -q` and `python -m pyflakes src tests` (133 passing as of
   2026-12-01). Check for "FAILED" explicitly before committing.
 - Commit to feature/wave-scanner, push it and push it to main (Railway deploys main).
   After deploy, read Railway logs (startup, "strategy health", "shadow:" lines).
@@ -202,6 +202,15 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   no better. Losers (~32%) average about -14%, eating the small wins. Abdullah proposed TP 5%
   in paper; NOT applied (recommendation: the edge must come from avoiding the losers = entry
   gates, 12-07).
+- /factors (2026-12-01, factors_v1, 287 trades of the current strategy on the 5-min close model;
+  wins 125 avg +17.6%, losses 162 avg -12.9%): returns by low / mid / high third, A | B.
+  Consistent in both halves: dip depth from the high (thirds at 23% / 27%): A -2.8/-0.2/+2.9,
+  B -3.6/+1.3/+4.6 (monotonic); wave size median_drop (24% / 27%): A -3.7/-0.3/+3.1, B
+  -0.2/-1.8/+4.4; also flagged but not monotonic / likely noise: short cycles <= 6 h, buying
+  00-10 UTC, dip ~= the coin's usual drop. Not consistent: 1 h / 24 h / 7 d price change,
+  6 h volume, hours since the high, bounce strength, n_cycles, liquidity. Thresholds were
+  picked on the same data -> must be confirmed on newer data before use.
+
 - LAUNCH SNIPER (Abdullah 2026-11-30, PAPER ONLY, separate table snipe_trades, never the
   paper/live books): LaunchSniper in launches.py. Every 2 min Jupiter toptrending/toptraded 5m:
   coins < 1 day old, liquidity >= 20k$, volume >= 50k$, mint+freeze authority off, not sus,
