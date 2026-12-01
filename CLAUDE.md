@@ -52,7 +52,7 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   new high (shadow bt_blocked). Liquidity-collapse bans (72 h) stay.
 
 ## Workflow
-- Tests: `python -m pytest -q` and `python -m pyflakes src tests` (133 passing as of
+- Tests: `python -m pytest -q` and `python -m pyflakes src tests` (135 passing as of
   2026-12-01). Check for "FAILED" explicitly before committing.
 - Commit to feature/wave-scanner, push it and push it to main (Railway deploys main).
   After deploy, read Railway logs (startup, "strategy health", "shadow:" lines).
@@ -72,6 +72,7 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   paws +4.88), most others time stops near 0. Open: JOB, FLOAT, mihao. Recommendation: stay
   paper only (13 trades too few; finetest 5-min close ~+0.2%, rule "clearly positive on A and
   B" not met); Abdullah to re-run /finetest and /reconcile and decide.
+- Wave-size gate RAISED 2026-12-01: score() rejects median drop < 25% (see ENTRY FILTERS).
 - Lower-lows gate REMOVED 2026-11-27 from score() in waves.py (no rejection; it still lowers the
   score). Downtrend gate kept. Entry desync (Jupiter price vs pool candles) is still open.
 
@@ -210,6 +211,16 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   00-10 UTC, dip ~= the coin's usual drop. Not consistent: 1 h / 24 h / 7 d price change,
   6 h volume, hours since the high, bounce strength, n_cycles, liquidity. Thresholds were
   picked on the same data -> must be confirmed on newer data before use.
+
+- ENTRY FILTERS (filters_v1, 2026-12-01, 72 pools, 5-min close, A / B / before 23-11 / after):
+  none +0.35% (-0.12 / +0.89 / -0.53 / +1.96); dip >= 25% +1.14%; dip >= 27% +2.32% (166 tr);
+  dip >= 30% +1.91%; waves (median drop) >= 25% +2.41% (162 tr: +2.03 / +2.86 / +1.04 / +4.81);
+  waves >= 27% +3.88% (85 tr); dip 25 + waves 25 +2.16%; 27+27 +3.07%. All positive in all
+  four splits; medians still ~0 (profit from big winners). APPLIED (approved by Abdullah,
+  paper only): waves.MIN_MEDIAN_DROP = 0.25 in score() (was 8%), so scanner/back-test/shadow/
+  live change together; coins like CBUCKS, JOB, mihao, BRUH, CLAUDIA (~20-24% waves) leave the
+  watchlist -> fewer trades. Thresholds were picked on this data: judge on paper trades after
+  2026-12-01 ~12:30 UTC.
 
 - LAUNCH SNIPER (Abdullah 2026-11-30, PAPER ONLY, separate table snipe_trades, never the
   paper/live books): LaunchSniper in launches.py. Every 2 min Jupiter toptrending/toptraded 5m:

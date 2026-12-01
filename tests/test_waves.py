@@ -128,3 +128,13 @@ def test_time_stop_factor():
     from src.trading.strategy import time_stop_hours
     assert time_stop_hours(5) == 7.5 and time_stop_hours(5, factor=4) == 20
     assert time_stop_hours(20, factor=4) == 48          # still capped
+
+
+def test_small_waves_rejected_from_25pct():
+    from dataclasses import replace
+    from src.analysis.waves import MIN_MEDIAN_DROP
+    st = wave_stats(wave_candles(), 0.10)
+    _, ok = score(replace(st, median_drop=0.26), 300_000)
+    _, small = score(replace(st, median_drop=0.22), 300_000)
+    assert MIN_MEDIAN_DROP == 0.25 and not any("too small" in r for r in ok)
+    assert any("too small" in r for r in small)
