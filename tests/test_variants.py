@@ -40,3 +40,16 @@ def test_fixed_take_profit_exit():
     ds = [("pool0", [tuple(c) for c in hourly], [tuple(c) for c in f], 300_000)]
     res = variant_models(ds, asdict(p), 20, 0.02, {"bounce_pct": 0.02, "entry_slip": 0.007}, variants=TP_VARIANTS)
     assert len(res["rows"]) == len(TP_VARIANTS)
+
+
+def test_factor_analysis():
+    from src.analysis.variants import factor_analysis, format_factors
+    p = StrategyParams.from_settings(settings)
+    ds = []
+    for i, per in enumerate((24, 27, 30, 33, 36, 39)):
+        h, f = series(hours=900, period=per)
+        ds.append((f"pool{i}", [tuple(c) for c in h], [tuple(c) for c in f[-12 * 24 * 20:]], 300_000))
+    res = factor_analysis(ds, asdict(p), 20, 0.02, {"bounce_pct": 0.02, "entry_slip": 0.007})
+    assert res["n"] >= 30 and res["rows"]
+    txt = format_factors(res)
+    assert "يميز الصفقات الرابحة" in txt and "عمق الهبوط" in txt

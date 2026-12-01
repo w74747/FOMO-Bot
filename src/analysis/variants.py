@@ -37,7 +37,7 @@ BREAKOUT_LOOKBACK_H = 24
 def run_variant(hourly: list[Candle], fine: list[Candle], p: StrategyParams, liq: float, pos_usd: float,
                 fee_usd: float, *, entry: str = "dip", exit: str = "current", trail: float | None = None,
                 time_mult: float | None = None, hour_cut: bool = False, bounce: float = 0.02,
-                tp: float | None = None, stop_pct: float | None = None,
+                tp: float | None = None, stop_pct: float | None = None, detail: list | None = None,
                 slip: float = 0.007, cache: dict | None = None) -> list[float]:
     if len(hourly) < WARMUP_H + 24 or not fine:
         return []
@@ -48,6 +48,7 @@ def run_variant(hourly: list[Candle], fine: list[Candle], p: StrategyParams, liq
     stats = fit_at = None
     tradeable = blocked = False
     ref_high = armed_low = pos = None
+    ref_ts = None
     recent: list[Candle] = []                      # 5-min closes for the breakout look-back
     look = BREAKOUT_LOOKBACK_H * 12
 
@@ -73,6 +74,7 @@ def run_variant(hourly: list[Candle], fine: list[Candle], p: StrategyParams, liq
                 liq, pos_usd, p, fee_usd) is not None
             if stats and pos is None:
                 ref_high, blocked, armed_low = stats.last_high, False, None
+                ref_ts = bar.ts
         if not stats or stats.n_cycles < 3 or stats.median_drop <= 0 or stats.median_rise <= 0:
             continue
 
@@ -80,7 +82,7 @@ def run_variant(hourly: list[Candle], fine: list[Candle], p: StrategyParams, liq
             if ref_high is None:
                 ref_high = stats.last_high
             if bar.h > ref_high:
-                ref_high, blocked, armed_low = bar.h, False, None
+                ref_high, blocked, armed_low, ref_ts = bar.h, False, None, bar.ts
             if not tradeable:
                 continue
             fill = None
@@ -90,6 +92,7 @@ def run_variant(hourly: list[Candle], fine: list[Candle], p: StrategyParams, liq
                 lv = levels(ref_high, stats.median_drop, stats.median_rise, p)
                 if armed_low is None and (bar.c <= lv["stop"] or bar.c < ref_high * (1 - 2 * stats.median_drop)):
                     continue
+                prev_low = armed_low
                 f, armed_low = _close_entry(bar, lv, bounce, slip, armed_low)
                 if f == "cancel":
                     blocked = True
@@ -117,7 +120,25 @@ def run_variant(hourly: list[Candle], fine: list[Candle], p: StrategyParams, liq
             tm = p.time_stop_factor if time_mult is None else time_mult
             ts_h = time_stop_hours(stats.avg_cycle_hours, p.max_cycle_hours, tm) if tm else None
             hour_end = (bar.ts // 3600) * 3600 + 3600
-            pos = {"entry": fill, "stop": stop, "tp1": tp1, "tp2": tp2, "half": False, "realized": -fee,
+            feats = None
+            if detail is not None:
+                hh = hourly[:h]
+                v6 = sum(c.v for c in hh[-6:])
+                v72 = sum(c.v for c in hh[-78:-6]) / 12 if len(hh) >= 78 else 0
+                feats = {
+                    "dip": 1 - fill / ref_high if ref_high else 0.0,
+                    "dip_rel": (1 - fill / ref_high) / stats.median_drop if ref_high and stats.median_drop else 0.0,
+                    "ret_1h": bar.c / recent[-13].c - 1 if len(recent) > 13 else 0.0,
+                    "ret_24h": bar.c / recent[0].c - 1 if recent else 0.0,
+                    "ret_7d": hh[-1].c / hh[-169].c - 1 if len(hh) > 169 and hh[-169].c else 0.0,
+                    "vol_ratio": v6 / v72 if v72 else 1.0,
+                    "hours_from_high": (bar.ts - ref_ts) / 3600 if ref_ts else 0.0,
+                    "bounce": (bar.c / prev_low - 1) if entry == "dip" and prev_low else 0.0,
+                    "median_drop": stats.median_drop, "median_rise": stats.median_rise,
+                    "cycle_h": stats.avg_cycle_hours, "n_cycles": stats.n_cycles,
+                    "liquidity": liq, "hour_utc": (bar.ts // 3600) % 24,
+                }
+            pos = {"entry": fill, "stop": stop, "tp1": tp1, "tp2": tp2, "half": False, "realized": -fee, "f": feats,
                    "peak": fill, "trail": trail if trail is not None else trail_pct(stats.median_drop, p),
                    "time_at": bar.ts + 3600 * ts_h if ts_h else None, "hour_end": hour_end,
                    "checked": not (hour_cut and entry == "dip")}
@@ -138,6 +159,8 @@ def run_variant(hourly: list[Candle], fine: list[Candle], p: StrategyParams, liq
                     part = 0.5 if pos["half"] else 1.0
                     pos["realized"] += part * ((bar.c - e) / e - 2 * cost_side) - fee
                     out.append(pos["realized"])
+                    if detail is not None and pos.get("f") is not None:
+                        detail.append({**pos["f"], "ret": pos["realized"]})
                     pos, ref_high, blocked = None, bar.h, False
                     continue
         if bar.l <= pos["stop"]:
@@ -174,7 +197,9 @@ def run_variant(hourly: list[Candle], fine: list[Candle], p: StrategyParams, liq
             pos["stop"] = trailing_stop(pos["stop"], e, pos["peak"], pos["tp2"], pos["trail"])
         if closed:
             out.append(pos["realized"])
-            pos, ref_high, blocked = None, bar.h, False
+            if detail is not None and pos.get("f") is not None:
+                detail.append({**pos["f"], "ret": pos["realized"]})
+            pos, ref_high, blocked, ref_ts = None, bar.h, False, bar.ts
     return out
 
 
@@ -255,4 +280,103 @@ def format_variants(res: dict, title: str = "تجارب أفكار مختلفة 
                  f"   {a['n']} صفقة · فوز {a['win']:.0f}% · متوسط {a['avg']:+.2f}% · وسيط {a['median']:+.1f}% · "
                  f"A {r['a'].get('avg', 0):+.2f}% ({r['a']['n']}) · B {r['b'].get('avg', 0):+.2f}% ({r['b']['n']})")
     L.append("✅ = رابحة في النصفين معاً. نعتمد فقط ما يبقى رابحاً بوضوح، ونعيد الفحص على بيانات أحدث قبل أي تطبيق.")
+    return "\n".join(L)
+
+
+# ---------------------------------------------------------------- what do winners have in common?
+FACTORS = [
+    ("dip", "عمق الهبوط من القمة"),
+    ("dip_rel", "الهبوط مقارنة بالهبوط المعتاد للعملة"),
+    ("ret_1h", "حركة السعر في الساعة قبل الشراء"),
+    ("ret_24h", "حركة السعر في 24 ساعة قبل الشراء"),
+    ("ret_7d", "اتجاه السعر في 7 أيام"),
+    ("vol_ratio", "حجم التداول آخر 6 ساعات مقارنة بالمعتاد"),
+    ("hours_from_high", "الساعات منذ القمة"),
+    ("bounce", "قوة الارتداد عند الشراء"),
+    ("median_drop", "حجم الموجة (الهبوط المعتاد)"),
+    ("median_rise", "الصعود المعتاد"),
+    ("cycle_h", "طول الدورة بالساعات"),
+    ("n_cycles", "عدد الموجات المكتملة"),
+    ("liquidity", "السيولة"),
+    ("hour_utc", "ساعة الشراء (UTC)"),
+]
+
+
+def factor_analysis(datasets: list[tuple], params: dict, pos_usd: float, fee_usd: float, bt_kw: dict,
+                    min_days: float = 2.0) -> dict:
+    """Current strategy on the 5-min close model; for each entry factor, the average return of the
+    lowest / middle / highest third (thresholds from all trades), separately on halves A and B."""
+    known = {f.name for f in fields(StrategyParams)}
+    p = StrategyParams(**{k: v for k, v in params.items() if k in known})
+    bounce = (bt_kw or {}).get("bounce_pct", 0.02)
+    slip = (bt_kw or {}).get("entry_slip", 0.007)
+    trades = []
+    for pool, hraw, fraw, liq in datasets:
+        hourly = clean_candles([Candle(*c) for c in hraw])
+        fine = sorted((Candle(*c) for c in fraw), key=lambda c: c.ts)
+        if not fine or len(hourly) < WARMUP_H + 24 or (fine[-1].ts - fine[0].ts) / 86400 < min_days:
+            continue
+        det: list = []
+        run_variant([c for c in hourly if c.ts < fine[-1].ts], fine, p, liq, pos_usd, fee_usd, bounce=bounce,
+                    slip=slip, cache={}, detail=det)
+        side = split_of(pool)
+        trades += [{**d, "side": side} for d in det]
+    rows = []
+    for key, label in FACTORS:
+        vals = sorted(t[key] for t in trades)
+        if len(vals) < 30:
+            continue
+        lo, hi = vals[len(vals) // 3], vals[2 * len(vals) // 3]
+
+        def bucket(t):
+            return 0 if t[key] < lo else (2 if t[key] >= hi else 1)
+        cell = {}
+        for side in ("A", "B", "all"):
+            for b in range(3):
+                r = [t["ret"] * 100 for t in trades if bucket(t) == b and (side == "all" or t["side"] == side)]
+                cell[(side, b)] = (statistics.mean(r) if r else None, len(r),
+                                   sum(1 for x in r if x > 0) / len(r) * 100 if r else 0)
+        # consistent if the best third is the same in A and B, and beats the worst third by >= 2 pts in both
+        def best(side):
+            xs = [(cell[(side, b)][0], b) for b in range(3) if cell[(side, b)][0] is not None]
+            return max(xs)[1] if xs else None
+        ba, bb = best("A"), best("B")
+        spread = lambda side: (max(cell[(side, b)][0] for b in range(3) if cell[(side, b)][0] is not None)  # noqa: E731
+                               - min(cell[(side, b)][0] for b in range(3) if cell[(side, b)][0] is not None))
+        rows.append({"key": key, "label": label, "lo": lo, "hi": hi, "cell": cell,
+                     "consistent": ba is not None and ba == bb and spread("A") >= 2 and spread("B") >= 2,
+                     "best": ba})
+    win = [t["ret"] for t in trades if t["ret"] > 0]
+    lose = [t["ret"] for t in trades if t["ret"] <= 0]
+    return {"n": len(trades), "rows": rows, "win_avg": statistics.mean(win) * 100 if win else 0,
+            "lose_avg": statistics.mean(lose) * 100 if lose else 0, "wins": len(win)}
+
+
+def _fmt_v(key: str, v: float) -> str:
+    if key in ("dip", "ret_1h", "ret_24h", "ret_7d", "median_drop", "median_rise", "bounce"):
+        return f"{v*100:+.0f}%" if key.startswith("ret") else f"{v*100:.0f}%"
+    if key == "liquidity":
+        return f"{v/1000:.0f}k$"
+    if key in ("vol_ratio", "dip_rel"):
+        return f"{v:.2f}×"
+    return f"{v:.0f}"
+
+
+def format_factors(res: dict) -> str:
+    names = ["المنخفض", "المتوسط", "المرتفع"]
+    L = [f"🔍 <b>ما الذي يميز الصفقات الرابحة؟</b> ({res['n']} صفقة من الاختبار الصادق على شموع 5 دقائق؛ "
+         f"رابحة {res['wins']} بمتوسط {res['win_avg']:+.1f}% · خاسرة {res['n']-res['wins']} بمتوسط {res['lose_avg']:+.1f}%)",
+         "لكل عامل: متوسط الصفقة في الثلث المنخفض / المتوسط / المرتفع، في النصف A ثم B. "
+         "✅ = نفس الثلث هو الأفضل في النصفين بفارق ≥ 2 نقطة (نمط ثابت وليس صدفة)."]
+    rows = sorted(res["rows"], key=lambda r: not r["consistent"])
+    for r in rows:
+        c = r["cell"]
+
+        def trio(side):
+            return " / ".join("-" if c[(side, b)][0] is None else f"{c[(side, b)][0]:+.1f}" for b in range(3))
+        tag = "✅" if r["consistent"] else "•"
+        L.append(f"{tag} <b>{r['label']}</b> (حدود الأثلاث {_fmt_v(r['key'], r['lo'])} و{_fmt_v(r['key'], r['hi'])})\n"
+                 f"   A: {trio('A')} · B: {trio('B')}"
+                 + (f" → الأفضل: الثلث {names[r['best']]}" if r["consistent"] else ""))
+    L.append("ℹ️ تحليل فقط. العامل الثابت يصبح فلتر دخول مقترحاً نختبره على بيانات أحدث قبل أي تطبيق.")
     return "\n".join(L)

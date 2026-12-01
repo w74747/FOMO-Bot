@@ -66,6 +66,7 @@ COMMANDS = [
     ("market", "تقرير أعلى 20 عملة ارتفاعاً + فرص البوت (يُحفظ في قاعدة البيانات)"),
     ("variants", "تجارب أفكار مختلفة (كسر القمة، طرق خروج) على شموع 5 دقائق"),
     ("rise", "كم ارتفعت عملاتنا بعد شرائنا مقارنة بما حققناه"),
+    ("factors", "ما الذي يميز الصفقات الرابحة؟ (عوامل الدخول)"),
     ("params", "الإعدادات الحالية للاستراتيجية"),
     ("resetparams", "العودة للإعدادات الافتراضية"),
     ("wallet", "المحفظة الحقيقية والرصيد"),
@@ -132,7 +133,7 @@ class TelegramController:
             "resume": self.cmd_resume, "closeall": self.cmd_closeall, "report": self.cmd_report,
             "collect": self.cmd_collect, "optimize": self.cmd_optimize, "apply": self.cmd_apply,
             "regime": self.cmd_regime, "reconcile": self.cmd_reconcile, "whatif": self.cmd_whatif, "finetest": self.cmd_finetest, "finegrid": self.cmd_finegrid, "flow": self.cmd_flow,
-            "wallets": self.cmd_wallets, "market": self.cmd_market, "variants": self.cmd_variants, "rise": self.cmd_rise,
+            "wallets": self.cmd_wallets, "market": self.cmd_market, "variants": self.cmd_variants, "rise": self.cmd_rise, "factors": self.cmd_factors,
             "params": self.cmd_params, "resetparams": self.cmd_resetparams,
             "watch": self.cmd_watch, "unwatch": self.cmd_unwatch, "mylist": self.cmd_mylist,
             "ban": self.cmd_ban, "unban": self.cmd_unban,
@@ -620,6 +621,36 @@ class TelegramController:
             datasets.append((pool, [tuple(c) for c in hourly], [tuple(c) for c in fine],
                              float(liqs.get(pool) or 100_000)))
         return datasets
+
+    async def cmd_factors(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if not self.db.ready:
+            await self._reply(update, "قاعدة البيانات غير متصلة.")
+            return
+        if not self._guard("factors"):
+            await self._reply(update, "⏳ التحليل يعمل بالفعل.")
+            return
+        await self._reply(update, "⏳ أحلل عوامل الصفقات الرابحة… (دقائق)")
+        self._spawn(self.factors_job())
+
+    async def factors_job(self) -> str | None:
+        from src.analysis.variants import factor_analysis, format_factors
+        try:
+            datasets = await self._fine_datasets()
+            params = await load_params(self.state, self.s)
+            fee_usd = await self.state.tx_fee_usd(self.s)
+            with ProcessPoolExecutor(max_workers=1) as ex:
+                res = await asyncio.get_running_loop().run_in_executor(
+                    ex, factor_analysis, datasets, asdict(params), self.s.MAX_POSITION_USD, fee_usd, bt_kwargs(self.s))
+            text_out = format_factors(res)
+            logger.info("FACTORS\n" + text_out)
+            await self.send(text_out)
+            return text_out
+        except Exception as e:
+            logger.exception("factors failed")
+            await self.send(f"❌ فشل التحليل: {escape(str(e))[:300]}")
+            return None
+        finally:
+            self._busy.discard("factors")
 
     async def cmd_rise(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not self.db.ready:
