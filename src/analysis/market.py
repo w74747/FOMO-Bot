@@ -158,13 +158,20 @@ def format_movers(movers: list[dict], summary: dict, old: list[dict] | None = No
     return "\n".join(L)
 
 
+def _traded_txt(n: int, pnl: float) -> str:
+    """n = buys in the last 24 h; a position bought earlier and closed today has n = 0."""
+    if n:
+        return f"تداولها: {n} صفقة · {pnl:+.2f}$"
+    return f"أُغلقت صفقة فُتحت قبل 24 ساعة · {pnl:+.2f}$"
+
+
 def format_opportunities(opps: list[dict], summary: dict) -> str:
     L = [f"🎯 <b>فرص البوت في آخر 24 ساعة</b> ({len(opps)} عملة قبلها المسح)"]
     if not opps:
         L.append("لم يقبل المسح أي عملة.")
     for o in opps:
         st, bt = o.get("stats") or {}, o.get("bt") or {}
-        traded = (f"تداولها: {o['trades']} صفقة · {o['pnl']:+.2f}$" if o["trades"] else "لم يدخلها")
+        traded = _traded_txt(o["trades"], o["pnl"]) if (o["trades"] or o["pnl"]) else "لم يدخلها"
         L.append(f"\n• <b>{escape(o['symbol'])}</b> تقييم {o['score']:.0f} · العمر {_age(o.get('age_days'))} · "
                  f"سيولة {_usd(o.get('liquidity'))} · حجم {_usd(o.get('volume_24h'))}\n"
                  f"   موجات {st.get('n_cycles', '?')} · دورة ~{_n(st.get('avg_cycle_hours')):.0f}س · "
@@ -188,8 +195,7 @@ class MarketReporter:
         mint = m["mint"]
         parts = []
         if mint in trades:
-            n, pnl = trades[mint]
-            parts.append(f"تداولها: {n} صفقة · {pnl:+.2f}$")
+            parts.append(_traded_txt(*trades[mint]))
         if mint in held:
             parts.append("لدينا مركز مفتوح")
         if mint in watch:
@@ -297,7 +303,7 @@ class MarketReporter:
                          "buy_share": bs, "buy_share_txt": f"{bs*100:.0f}%" if bs is not None else "-",
                          "trades": n, "pnl": pnl, "in_movers": mint in mover_mints, "market": m})
         opps.sort(key=lambda o: -o["score"])
-        osum = {"traded": sum(1 for o in opps if o["trades"]), "pnl": sum(o["pnl"] for o in opps),
+        osum = {"traded": sum(1 for o in opps if o["trades"] or o["pnl"]), "pnl": sum(o["pnl"] for o in opps),
                 "in_movers": sum(1 for o in opps if o["in_movers"]),
                 "avg_chg": (sum(o["chg_24h"] for o in opps) / len(opps)) if opps else 0.0}
         await self.db.save_opportunities(day, opps)
