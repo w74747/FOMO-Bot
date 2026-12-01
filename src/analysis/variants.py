@@ -38,6 +38,7 @@ def run_variant(hourly: list[Candle], fine: list[Candle], p: StrategyParams, liq
                 fee_usd: float, *, entry: str = "dip", exit: str = "current", trail: float | None = None,
                 time_mult: float | None = None, hour_cut: bool = False, bounce: float = 0.02,
                 tp: float | None = None, stop_pct: float | None = None, detail: list | None = None,
+                min_dip: float = 0.0, min_wave: float = 0.0,
                 slip: float = 0.007, cache: dict | None = None) -> list[float]:
     if len(hourly) < WARMUP_H + 24 or not fine:
         return []
@@ -83,7 +84,7 @@ def run_variant(hourly: list[Candle], fine: list[Candle], p: StrategyParams, liq
                 ref_high = stats.last_high
             if bar.h > ref_high:
                 ref_high, blocked, armed_low, ref_ts = bar.h, False, None, bar.ts
-            if not tradeable:
+            if not tradeable or stats.median_drop < min_wave:
                 continue
             fill = None
             if entry == "dip":
@@ -99,6 +100,8 @@ def run_variant(hourly: list[Candle], fine: list[Candle], p: StrategyParams, liq
                     continue
                 if f is None or f == "missed":
                     continue
+                if min_dip and 1 - f / ref_high < min_dip:
+                    continue                      # bounce came before a deep enough dip: skip it
                 fill = f
                 scale = fill / lv["entry"]
                 stop, tp1, tp2 = lv["stop"] * scale, lv["tp1"] * scale, lv["tp2"] * scale
@@ -136,7 +139,7 @@ def run_variant(hourly: list[Candle], fine: list[Candle], p: StrategyParams, liq
                     "bounce": (bar.c / prev_low - 1) if entry == "dip" and prev_low else 0.0,
                     "median_drop": stats.median_drop, "median_rise": stats.median_rise,
                     "cycle_h": stats.avg_cycle_hours, "n_cycles": stats.n_cycles,
-                    "liquidity": liq, "hour_utc": (bar.ts // 3600) % 24,
+                    "liquidity": liq, "hour_utc": (bar.ts // 3600) % 24, "ts": bar.ts,
                 }
             pos = {"entry": fill, "stop": stop, "tp1": tp1, "tp2": tp2, "half": False, "realized": -fee, "f": feats,
                    "peak": fill, "trail": trail if trail is not None else trail_pct(stats.median_drop, p),
@@ -379,4 +382,69 @@ def format_factors(res: dict) -> str:
                  f"   A: {trio('A')} · B: {trio('B')}"
                  + (f" → الأفضل: الثلث {names[r['best']]}" if r["consistent"] else ""))
     L.append("ℹ️ تحليل فقط. العامل الثابت يصبح فلتر دخول مقترحاً نختبره على بيانات أحدث قبل أي تطبيق.")
+    return "\n".join(L)
+
+
+FILTER_VARIANTS = [
+    ("الحالي (بلا فلتر)", {}),
+    ("هبوط من القمة ≥ 25%", {"min_dip": 0.25}),
+    ("هبوط من القمة ≥ 27%", {"min_dip": 0.27}),
+    ("هبوط من القمة ≥ 30%", {"min_dip": 0.30}),
+    ("موجات العملة ≥ 25%", {"min_wave": 0.25}),
+    ("موجات العملة ≥ 27%", {"min_wave": 0.27}),
+    ("هبوط ≥ 25% + موجات ≥ 25%", {"min_dip": 0.25, "min_wave": 0.25}),
+    ("هبوط ≥ 27% + موجات ≥ 27%", {"min_dip": 0.27, "min_wave": 0.27}),
+]
+
+
+def filter_models(datasets: list[tuple], params: dict, pos_usd: float, fee_usd: float, bt_kw: dict,
+                  min_days: float = 2.0) -> dict:
+    """Entry filters from /factors, judged by pool halves A/B AND by time (first vs second half
+    of the period), since the thresholds were picked on this same data."""
+    known = {f.name for f in fields(StrategyParams)}
+    p = StrategyParams(**{k: v for k, v in params.items() if k in known})
+    bounce = (bt_kw or {}).get("bounce_pct", 0.02)
+    slip = (bt_kw or {}).get("entry_slip", 0.007)
+    series = []
+    for pool, hraw, fraw, liq in datasets:
+        hourly = clean_candles([Candle(*c) for c in hraw])
+        fine = sorted((Candle(*c) for c in fraw), key=lambda c: c.ts)
+        if not fine or len(hourly) < WARMUP_H + 24 or (fine[-1].ts - fine[0].ts) / 86400 < min_days:
+            continue
+        series.append((split_of(pool), [c for c in hourly if c.ts < fine[-1].ts], fine, liq, {}))
+    if not series:
+        return {"pools": 0, "rows": [], "mid": 0}
+    mid = statistics.median([c.ts for _, _, fine, _, _ in series for c in (fine[0], fine[-1])])
+    rows = []
+    for name, kw in FILTER_VARIANTS:
+        tr = []
+        for side, hourly, fine, liq, cache in series:
+            det: list = []
+            run_variant(hourly, fine, p, liq, pos_usd, fee_usd, bounce=bounce, slip=slip, cache=cache,
+                        detail=det, **kw)
+            tr += [(side, d["ts"], d["ret"] * 100) for d in det]
+        rows.append({"name": name, "all": _st([r for _, _, r in tr]),
+                     "a": _st([r for s_, _, r in tr if s_ == "A"]), "b": _st([r for s_, _, r in tr if s_ == "B"]),
+                     "early": _st([r for _, t, r in tr if t < mid]), "late": _st([r for _, t, r in tr if t >= mid])})
+    return {"pools": len(series), "rows": rows, "mid": mid}
+
+
+def format_filters(res: dict) -> str:
+    from datetime import datetime, timezone
+    mid = datetime.fromtimestamp(res["mid"], tz=timezone.utc).strftime("%d/%m") if res.get("mid") else "?"
+    L = [f"🧪 <b>فلاتر الدخول من تحليل العوامل</b> ({res['pools']} مجمع، شموع 5 دقائق، الحكم بالنصفين A/B "
+         f"وبالزمن: قبل {mid} / بعده)"]
+    for r in res["rows"]:
+        a = r["all"]
+        if not a["n"]:
+            L.append(f"• <b>{r['name']}</b>: لا صفقات")
+            continue
+        parts = [r["a"], r["b"], r["early"], r["late"]]
+        good = all(x["n"] and x["avg"] > 0 for x in parts)
+        L.append(f"{'✅' if good else '•'} <b>{r['name']}</b>\n"
+                 f"   {a['n']} صفقة · فوز {a['win']:.0f}% · متوسط {a['avg']:+.2f}% · وسيط {a['median']:+.1f}%\n"
+                 f"   A {r['a'].get('avg', 0):+.2f}% ({r['a']['n']}) · B {r['b'].get('avg', 0):+.2f}% ({r['b']['n']}) · "
+                 f"قبل {r['early'].get('avg', 0):+.2f}% ({r['early']['n']}) · بعد {r['late'].get('avg', 0):+.2f}% ({r['late']['n']})")
+    L.append("✅ = رابح في النصفين A وB وفي الفترتين معاً. الحدود اختيرت من نفس البيانات، فالتأكيد الحقيقي "
+             "يأتي من الأيام القادمة.")
     return "\n".join(L)

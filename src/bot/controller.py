@@ -632,16 +632,17 @@ class TelegramController:
         await self._reply(update, "⏳ أحلل عوامل الصفقات الرابحة… (دقائق)")
         self._spawn(self.factors_job())
 
-    async def factors_job(self) -> str | None:
-        from src.analysis.variants import factor_analysis, format_factors
+    async def factors_job(self, filters: bool = False) -> str | None:
+        from src.analysis.variants import factor_analysis, filter_models, format_factors, format_filters
         try:
             datasets = await self._fine_datasets()
             params = await load_params(self.state, self.s)
             fee_usd = await self.state.tx_fee_usd(self.s)
             with ProcessPoolExecutor(max_workers=1) as ex:
                 res = await asyncio.get_running_loop().run_in_executor(
-                    ex, factor_analysis, datasets, asdict(params), self.s.MAX_POSITION_USD, fee_usd, bt_kwargs(self.s))
-            text_out = format_factors(res)
+                    ex, filter_models if filters else factor_analysis, datasets, asdict(params),
+                    self.s.MAX_POSITION_USD, fee_usd, bt_kwargs(self.s))
+            text_out = format_filters(res) if filters else format_factors(res)
             logger.info("FACTORS\n" + text_out)
             await self.send(text_out)
             return text_out

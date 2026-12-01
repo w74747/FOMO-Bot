@@ -279,6 +279,12 @@ async def main():
             if await tg.factors_job():
                 await state.set_meta("factors_v1", "done")
 
+    async def filters_once():
+        await asyncio.sleep(300)
+        if db.ready and not await state.get_meta("filters_v1") and tg._guard("factors"):
+            if await tg.factors_job(filters=True):
+                await state.set_meta("filters_v1", "done")
+
     async def tp_once():
         await asyncio.sleep(300)
         if db.ready and not await state.get_meta("tpfixed_v1") and tg._guard("variants"):
@@ -486,6 +492,7 @@ async def main():
         asyncio.create_task(rise_once(), name="rise-once"),
         asyncio.create_task(tp_once(), name="tp-once"),
         asyncio.create_task(factors_once(), name="factors-once"),
+        asyncio.create_task(filters_once(), name="filters-once"),
         asyncio.create_task(market_once(), name="market-once"),
         asyncio.create_task(smart_loop(), name="smart-wallets"),
         asyncio.create_task(reconcile_once(), name="reconcile-once"),

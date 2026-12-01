@@ -53,3 +53,17 @@ def test_factor_analysis():
     assert res["n"] >= 30 and res["rows"]
     txt = format_factors(res)
     assert "يميز الصفقات الرابحة" in txt and "عمق الهبوط" in txt
+
+
+def test_filter_models():
+    from src.analysis.variants import FILTER_VARIANTS, filter_models, format_filters
+    p = StrategyParams.from_settings(settings)
+    ds = []
+    for i, per in enumerate((24, 30, 36)):
+        h, f = series(hours=900, period=per, amp=0.2)
+        ds.append((f"pool{i}", [tuple(c) for c in h], [tuple(c) for c in f[-12 * 24 * 20:]], 300_000))
+    res = filter_models(ds, asdict(p), 20, 0.02, {"bounce_pct": 0.02, "entry_slip": 0.007})
+    assert len(res["rows"]) == len(FILTER_VARIANTS)
+    base, deep = res["rows"][0]["all"]["n"], res["rows"][3]["all"]["n"]
+    assert deep <= base
+    assert "فلاتر الدخول" in format_filters(res)
