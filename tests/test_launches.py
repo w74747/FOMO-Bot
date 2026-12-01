@@ -121,3 +121,16 @@ async def test_sniper_buys_safe_launch_and_trails():
     mint, ret, reason = db.closed[0]
     assert mint == "G" and reason == "وقف متحرك" and 0.5 < ret < 0.6
     assert "قنص الإطلاقات" in await sn.summary_text()
+
+
+async def test_sniper_loss_without_rise_is_a_stop_loss():
+    import time
+    from src.analysis.launches import LaunchSniper
+    now_h = (time.time() - NOW) / 3600
+    good = rec("G", "GOOD", 300, age_h=5 - now_h, holders_chg=50)
+    db, jup = _SnipeDB(), _SnipeJup([good])
+    sn = LaunchSniper(db, jup, _State(), settings)
+    await sn.scan()
+    entry = (await sn.positions())["G"]["entry"]
+    jup.price = entry * 0.75
+    assert await sn.manage() == 1 and db.closed[0][2] == "وقف خسارة"

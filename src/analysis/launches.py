@@ -181,8 +181,8 @@ class LaunchSniper:
             if self.notify:
                 await self.notify(f"🎯 <b>قنص تجريبي</b>: شراء {escape(m['symbol'])} بـ20$ · العمر {_age(m['age_days'])} · "
                                   f"قيمة {_usd(m['mcap'])} · سيولة {_usd(m['liquidity'])} · شراء "
-                                  f"{m['buy_share']*100:.0f}% · وقف -{self.s.SNIPE_STOP*100:.0f}% · "
-                                  f"وقف متحرك {self.s.SNIPE_TRAIL*100:.0f}% تحت القمة")
+                                  f"{m['buy_share']*100:.0f}% · يبيع كل شيء عند هبوط "
+                                  f"{min(self.s.SNIPE_TRAIL, self.s.SNIPE_STOP)*100:.0f}% من أعلى سعر (من سعر الدخول في البداية)")
             if len(pos) >= self.s.SNIPE_MAX_OPEN:
                 break
         if bought:
@@ -205,7 +205,7 @@ class LaunchSniper:
                 p["peak"] = max(p["peak"], price)
                 p["stop"] = max(p["stop"], p["peak"] * (1 - self.s.SNIPE_TRAIL))
                 if price <= p["stop"]:
-                    reason = "وقف متحرك" if p["stop"] > p["entry"] * (1 - self.s.SNIPE_STOP) + 1e-15 else "وقف خسارة"
+                    reason = "وقف متحرك" if p["peak"] > p["entry"] * 1.02 else "وقف خسارة"
                 elif now - p["opened"] >= self.s.SNIPE_MAX_HOURS * 3600:
                     reason = "وقف زمني"
                 exit_px = price * (1 - self.s.SNIPE_SLIP)
