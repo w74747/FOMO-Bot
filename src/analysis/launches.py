@@ -44,7 +44,7 @@ def outcome_stats(rows: list[dict]) -> dict:
 
 def format_launches(new_today: list[dict], st: dict, n_followed: int) -> str:
     L = [f"🧪 <b>الإطلاقات الجديدة (تجربة قياس، بلا تداول)</b>: رُصدت {len(new_today)} عملة جديدة في 24 ساعة "
-         f"(عمرها < يومين، سيولة ≥ {_usd(MIN_LIQ)}، حجم ≥ {_usd(MIN_VOL)})"]
+         f"(عمرها &lt; يومين، سيولة ≥ {_usd(MIN_LIQ)}، حجم ≥ {_usd(MIN_VOL)})"]
     for m in sorted(new_today, key=lambda m: -(m.get("chg_24h") or 0))[:8]:
         bs = f"{m['buy_share']*100:.0f}%" if m.get("buy_share") is not None else "-"
         L.append(f"• <b>{escape(m['symbol'])}</b> العمر عند الرصد {_age(m.get('age_days'))} · قيمة {_usd(m['mcap'])} · "

@@ -134,3 +134,11 @@ async def test_sniper_loss_without_rise_is_a_stop_loss():
     entry = (await sn.positions())["G"]["entry"]
     jup.price = entry * 0.75
     assert await sn.manage() == 1 and db.closed[0][2] == "وقف خسارة"
+
+
+def test_format_launches_is_valid_telegram_html():
+    import re
+    from src.analysis.launches import format_launches
+    txt = format_launches([], {}, 0)
+    # Telegram HTML rejects a bare "<" that does not open a known tag
+    assert not re.search(r"<(?!/?(b|i|code|a)\b)", txt)
