@@ -225,6 +225,11 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   10 pages each + top pools of pumpswap, raydium, raydium-clmm, meteora, meteora-damm-v2, orca
   (3 pages each), pages stop early when short; SCAN_INTERVAL_MIN 240 -> 120. Safety and
   liquidity filters unchanged. Gecko budget: roughly +10k calls/month (watch the quota).
+  Result of the first wide scan: 816 coins checked (was ~520; 238 'suspicious') but 42 passed
+  the filters (same as before), watchlist still 2 -> reverted (Abdullah OK, 12-01 18:15 UTC):
+  GECKO_DISCOVERY_PAGES 3, no DEX lists (code kept: busy_pools stays, GECKO_DISCOVERY_DEXES
+  empty). Scans stay every 120 min. Conclusion: few safe, liquid coins with >= 25% waves exist
+  right now; expect ~1 paper trade a day, validation takes weeks.
 
 - LAUNCH SNIPER (Abdullah 2026-11-30, PAPER ONLY, separate table snipe_trades, never the
   paper/live books): LaunchSniper in launches.py. Every 2 min Jupiter toptrending/toptraded 5m:

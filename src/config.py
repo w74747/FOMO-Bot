@@ -74,8 +74,11 @@ class Settings(BaseSettings):
     SCAN_INTERVAL_MIN: int = 120    # 240 until 2026-12-01: more scans -> more coins with >= 25% waves
     SCAN_POOL_PAGES: int = 5
     DISCOVERY_INTERVALS: str = "24h,6h,1h,5m"   # Jupiter top-list windows (no CoinGecko quota)
-    GECKO_DISCOVERY_PAGES: int = 10   # + GeckoTerminal trending, top-volume and most-traded pools (20 per page)
-    GECKO_DISCOVERY_DEXES: str = "pumpswap,raydium,raydium-clmm,meteora,meteora-damm-v2,orca"  # top pools per DEX
+    # + GeckoTerminal trending, top-volume and most-traded pools (20 per page). 2026-12-01: 10 pages
+    # + per-DEX lists brought 816 coins instead of ~520 but the same ~42 passed the filters (the
+    # extra ones were mostly "suspicious"), so back to 3 pages and no DEX lists (saves ~10k calls).
+    GECKO_DISCOVERY_PAGES: int = 3
+    GECKO_DISCOVERY_DEXES: str = ""   # e.g. "pumpswap,raydium,meteora,orca" to add top pools per DEX
     GECKO_DEX_PAGES: int = 3
     MIN_TOKEN_AGE_DAYS: float = 7.0
     MIN_LIQUIDITY_USD: float = 75_000
