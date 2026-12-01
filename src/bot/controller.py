@@ -65,6 +65,7 @@ COMMANDS = [
     ("wallets", "المحافظ الذكية المكتشفة من Birdeye"),
     ("market", "تقرير أعلى 20 عملة ارتفاعاً + فرص البوت (يُحفظ في قاعدة البيانات)"),
     ("variants", "تجارب أفكار مختلفة (كسر القمة، طرق خروج) على شموع 5 دقائق"),
+    ("rise", "كم ارتفعت عملاتنا بعد شرائنا مقارنة بما حققناه"),
     ("params", "الإعدادات الحالية للاستراتيجية"),
     ("resetparams", "العودة للإعدادات الافتراضية"),
     ("wallet", "المحفظة الحقيقية والرصيد"),
@@ -131,7 +132,7 @@ class TelegramController:
             "resume": self.cmd_resume, "closeall": self.cmd_closeall, "report": self.cmd_report,
             "collect": self.cmd_collect, "optimize": self.cmd_optimize, "apply": self.cmd_apply,
             "regime": self.cmd_regime, "reconcile": self.cmd_reconcile, "whatif": self.cmd_whatif, "finetest": self.cmd_finetest, "finegrid": self.cmd_finegrid, "flow": self.cmd_flow,
-            "wallets": self.cmd_wallets, "market": self.cmd_market, "variants": self.cmd_variants,
+            "wallets": self.cmd_wallets, "market": self.cmd_market, "variants": self.cmd_variants, "rise": self.cmd_rise,
             "params": self.cmd_params, "resetparams": self.cmd_resetparams,
             "watch": self.cmd_watch, "unwatch": self.cmd_unwatch, "mylist": self.cmd_mylist,
             "ban": self.cmd_ban, "unban": self.cmd_unban,
@@ -619,6 +620,39 @@ class TelegramController:
             datasets.append((pool, [tuple(c) for c in hourly], [tuple(c) for c in fine],
                              float(liqs.get(pool) or 100_000)))
         return datasets
+
+    async def cmd_rise(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if not self.db.ready:
+            await self._reply(update, "قاعدة البيانات غير متصلة.")
+            return
+        await self._reply(update, "⏳ أحسب ارتفاع العملات بعد كل صفقة…")
+        self._spawn(self.rise_job())
+
+    async def rise_job(self) -> str | None:
+        from src.analysis.excursion import excursion, format_excursions, group_positions
+        try:
+            positions = group_positions(await self.db.all_trades())
+            pools = {}
+            for p in await self.db.tracked_pools(min_candles=1):
+                pools.setdefault(p["mint"], p["pool"])
+            rows = []
+            for pos in positions:
+                pool = pools.get(pos["mint"])
+                if not pool:
+                    continue
+                since = int(pos["opened"]) - 600
+                cs = await self.db.load_fine(pool, since) or await self.db.load_candles(pool, since - 3600)
+                ex = excursion(pos, [(c.ts, c.o, c.h, c.l, c.c) for c in cs])
+                if ex:
+                    rows.append(ex)
+            text_out = format_excursions(rows, len(positions))
+            logger.info("RISE\n" + text_out)
+            await self.send(text_out)
+            return text_out
+        except Exception as e:
+            logger.exception("rise failed")
+            await self.send(f"❌ فشل الحساب: {escape(str(e))[:300]}")
+            return None
 
     async def cmd_variants(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not self.db.ready:
