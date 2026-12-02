@@ -178,6 +178,8 @@ class LaunchSniper:
                                                              "chg_1h", "chg_24h", "launchpad")}}
             await self.db.snipe_open(m["mint"], m["symbol"], now)
             bought.append(m["symbol"])
+            logger.info(f"snipe buy {m['symbol']} {m['mint']} @ {entry:.4g} (age {m['age_days']*24:.1f} h, "
+                        f"liq {m['liquidity']:.0f}$, buy share {m['buy_share']:.2f})")
             if self.notify:
                 await self.notify(f"🎯 <b>قنص تجريبي</b>: شراء {escape(m['symbol'])} بـ20$ · العمر {_age(m['age_days'])} · "
                                   f"قيمة {_usd(m['mcap'])} · سيولة {_usd(m['liquidity'])} · شراء "
@@ -202,9 +204,19 @@ class LaunchSniper:
             reason = None
             if price:
                 p["last_seen"] = now
-                p["peak"] = max(p["peak"], price)
+                prev = p.get("prev") or p["entry"]
+                p["prev"] = price
+                # a single odd Jupiter tick (thin new pools) must not move the peak or fire the stop:
+                # the peak only counts what held for two polls in a row, and the stop needs two
+                # polls below it (VIDA 12-02: "peak +168%", sold at -3% right after)
+                confirmed_high = min(price, prev)
+                if confirmed_high > p["peak"]:
+                    if confirmed_high > p["entry"] * 1.5 and confirmed_high > p["peak"] * 1.2:
+                        logger.info(f"snipe {p['symbol']}: new peak {confirmed_high/p['entry']*100-100:+.0f}% "
+                                    f"(ticks {prev:.4g} -> {price:.4g})")
+                    p["peak"] = confirmed_high
                 p["stop"] = max(p["stop"], p["peak"] * (1 - self.s.SNIPE_TRAIL))
-                if price <= p["stop"]:
+                if max(price, prev) <= p["stop"]:
                     reason = "وقف متحرك" if p["peak"] > p["entry"] * 1.02 else "وقف خسارة"
                 elif now - p["opened"] >= self.s.SNIPE_MAX_HOURS * 3600:
                     reason = "وقف زمني"
@@ -215,6 +227,8 @@ class LaunchSniper:
                 continue
             ret = exit_px / p["entry"] - 1
             pnl = 20.0 * ret
+            logger.info(f"snipe {p['symbol']} sold ({reason}): entry {p['entry']:.4g}, peak {p['peak']:.4g} "
+                        f"({p['peak']/p['entry']*100-100:+.0f}%), last {price if price else 0:.4g}, ret {ret*100:+.1f}%")
             await self.db.snipe_close(mint, now, p["entry"], exit_px, p["peak"], ret, pnl, reason, p.get("info"))
             closed += 1
             if self.notify:

@@ -114,9 +114,11 @@ async def test_sniper_buys_safe_launch_and_trails():
     sn = LaunchSniper(db, jup, _State(), settings, notify)
     assert await sn.scan() == ["GOOD"] and db.opened == ["G"]
     entry = (await sn.positions())["G"]["entry"]
-    jup.price = entry * 2            # +100%: peak rises, trailing stop follows
+    jup.price = entry * 2            # +100%: peak rises (after two polls), trailing stop follows
     assert await sn.manage() == 0
-    jup.price = entry * 2 * 0.79     # 21% below the peak -> sell everything
+    assert await sn.manage() == 0
+    jup.price = entry * 2 * 0.79     # 21% below the peak -> sell everything (two polls below)
+    assert await sn.manage() == 0
     assert await sn.manage() == 1
     mint, ret, reason = db.closed[0]
     assert mint == "G" and reason == "وقف متحرك" and 0.5 < ret < 0.6
@@ -133,7 +135,7 @@ async def test_sniper_loss_without_rise_is_a_stop_loss():
     await sn.scan()
     entry = (await sn.positions())["G"]["entry"]
     jup.price = entry * 0.75
-    assert await sn.manage() == 1 and db.closed[0][2] == "وقف خسارة"
+    assert await sn.manage() == 0 and await sn.manage() == 1 and db.closed[0][2] == "وقف خسارة"
 
 
 def test_format_launches_is_valid_telegram_html():
@@ -142,3 +144,21 @@ def test_format_launches_is_valid_telegram_html():
     txt = format_launches([], {}, 0)
     # Telegram HTML rejects a bare "<" that does not open a known tag
     assert not re.search(r"<(?!/?(b|i|code|a)\b)", txt)
+
+
+async def test_sniper_ignores_a_single_spike_tick():
+    import time
+    from src.analysis.launches import LaunchSniper
+    now_h = (time.time() - NOW) / 3600
+    good = rec("G", "GOOD", 300, age_h=5 - now_h, holders_chg=50)
+    db, jup = _SnipeDB(), _SnipeJup([good])
+    sn = LaunchSniper(db, jup, _State(), settings)
+    await sn.scan()
+    entry = (await sn.positions())["G"]["entry"]
+    jup.price = entry * 1.05
+    await sn.manage()
+    jup.price = entry * 2.7          # one odd tick
+    await sn.manage()
+    jup.price = entry * 1.0          # back to normal: no "trailing" sale from a fake peak
+    assert await sn.manage() == 0 and await sn.manage() == 0
+    assert (await sn.positions())["G"]["peak"] < entry * 1.1 and not db.closed

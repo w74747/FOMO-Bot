@@ -236,7 +236,7 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   coins < 1 day old, liquidity >= 20k$, volume >= 50k$, mint+freeze authority off, not sus,
   top10 <= 35%, buy share 55-85%, mcap <= 100x liquidity (added 11-30 after ABR), holders rising -> paper buy 20$ (+2% slip); exits: stop -25%,
   trailing 20% below the peak selling everything, 24 h time stop, no price for 30 min = -100%;
-  prices every 10 s (low priority); max 5 open; Telegram messages per trade; summary in the
+  prices every 10 s (low priority); since 12-02 a new peak must hold for 2 polls and the stop needs 2 polls below it (VIDA: one odd tick showed +168%, then sold at -3%); buys/sells/new peaks logged "snipe ..."; max 5 open; Telegram messages per trade; summary in the
   launches report. Open positions in Redis meta "snipe_positions".
 - Faster exits (Abdullah asked): exits poll every FAST_POLL_SEC=2 s on Jupiter's free plan (60
   req/min shared); 1 s polling would need the paid Jupiter plan. Stop overshoot ~2.3% happens in
