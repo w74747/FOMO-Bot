@@ -230,6 +230,9 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   GECKO_DISCOVERY_PAGES 3, no DEX lists (code kept: busy_pools stays, GECKO_DISCOVERY_DEXES
   empty). Scans stay every 120 min. Conclusion: few safe, liquid coins with >= 25% waves exist
   right now; expect ~1 paper trade a day, validation takes weeks.
+  2026-12-03 (Abdullah OK): the scan also rechecks the daily market report's risers (market_movers,
+  last 3 days, age >= 7 d) through Jupiter, same filters (Scanner.mover_tokens, SCAN_MARKET_MOVERS);
+  the report showed QI / KNOTS / ALLINU passing the filters but never in a scan's lists.
 
 - LAUNCH SNIPER (Abdullah 2026-11-30, PAPER ONLY, separate table snipe_trades, never the
   paper/live books): LaunchSniper in launches.py. Every 2 min Jupiter toptrending/toptraded 5m:

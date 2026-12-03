@@ -189,7 +189,25 @@ class Scanner:
         seen = {t["mint"] for t in tokens}
         extra = await self.gecko_tokens(seen)
         seen |= {t["mint"] for t in extra}
-        return tokens + extra + await self.known_tokens(seen)
+        movers = await self.mover_tokens(seen)
+        seen |= {t["mint"] for t in movers}
+        return tokens + extra + movers + await self.known_tokens(seen)
+
+    async def mover_tokens(self, exclude: set[str]) -> list[dict]:
+        """Third source: risers from the daily market report (last 3 days, aged >= 7 days). The
+        report reads Jupiter's lists at another hour, so some coins that pass our filters never
+        show up in a scan's lists (QI, KNOTS, ALLINU on 12-03). Fresh Jupiter data, same filters."""
+        if not (getattr(self.s, "SCAN_MARKET_MOVERS", True) and getattr(self.db, "ready", False) and self.jupiter):
+            return []
+        try:
+            mints = [m for m in await self.db.recent_movers(3, self.s.MIN_TOKEN_AGE_DAYS) if m not in exclude]
+            out = await self.jupiter.token_info(mints) if mints else []
+        except Exception as e:
+            logger.warning(f"market movers recheck failed: {e}")
+            return []
+        out = [t for t in out if t["mint"] not in exclude]
+        logger.info(f"market movers added to the scan: {len(out)} of {len(mints)}")
+        return out
 
     async def gecko_tokens(self, exclude: set[str]) -> list[dict]:
         """Second discovery source: GeckoTerminal trending and top-volume Solana pools. Their

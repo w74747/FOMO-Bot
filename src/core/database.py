@@ -487,6 +487,15 @@ class Database:
         except Exception as e:
             logger.error(f"save_opportunities failed: {e}")
 
+    async def recent_movers(self, days: int = 3, min_age_days: float = 7.0) -> list[str]:
+        """Mints of the daily market report's risers (last `days` days) old enough for the scan."""
+        if not self.pool:
+            return []
+        rows = await self.pool.fetch(
+            "SELECT DISTINCT mint FROM market_movers WHERE day >= CURRENT_DATE - $1::int "
+            "AND COALESCE(age_days, 0) >= $2", days, min_age_days)
+        return [r["mint"] for r in rows]
+
     async def tracked_pools(self, min_candles: int = 300) -> list[dict]:
         if not self.pool:
             return []

@@ -166,6 +166,7 @@ class Settings(BaseSettings):
     ENTRY_CLOSE_MAX_AGE_MIN: float = 20.0
     ENTRY_CLOSE_MAX_GAP: float = 0.03
     KNOWN_COINS_RECHECK: bool = True
+    SCAN_MARKET_MOVERS: bool = True       # daily-report risers (>= 7 days old) join the scan
     # strategy health: live entries only while the realistic back-test across ALL stored coins
     # averaged more than HEALTH_MIN_PCT per trade over the last HEALTH_WINDOW_DAYS (lagged so
     # those trades are closed). Paper keeps trading regardless, to keep measuring.

@@ -375,3 +375,32 @@ async def test_gecko_discovery_uses_busy_and_dex_lists_and_stops_on_short_pages(
     assert {"T0", "T_LAST", "BUSY", "D_raydium"} <= out
     assert ("trend", 3) not in calls and ("top", 2) not in calls and ("busy", 2) not in calls
     assert ("bad", 2) not in calls and ("raydium", 2) not in calls
+
+
+async def test_market_movers_join_the_scan():
+    from src.analysis.scanner import Scanner
+
+    class DB:
+        ready = True
+
+        async def recent_movers(self, days=3, min_age_days=7.0):
+            return ["QI", "HOT"]
+
+        async def tracked_pools(self, min_candles=300):
+            return [{"mint": "QI"}, {"mint": "OLD"}]
+
+    class J:
+        calls = []
+
+        async def top_tokens(self, cat, interval, limit):
+            return [{"mint": "HOT", "symbol": "HOT"}]
+
+        async def token_info(self, mints):
+            J.calls.append(list(mints))
+            return [{"mint": m, "symbol": m} for m in mints]
+
+    import fakeredis.aioredis as fr
+    sc = Scanner(None, None, StateManager(client=fr.FakeRedis(decode_responses=True)), DB(), settings, jupiter=J())
+    toks = await sc.discover_tokens()
+    assert J.calls == [["QI"], ["OLD"]]                      # movers once, not again as known coins
+    assert {"QI", "OLD", "HOT"} <= {t["mint"] for t in toks}
