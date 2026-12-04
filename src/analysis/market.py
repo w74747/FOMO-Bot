@@ -210,6 +210,11 @@ class MarketReporter:
                 return f"قبلها المسح (تقييم {a.get('score') or 0:.0f}) لكنها خرجت من المراقبة"
             txt = "، ".join(ar_reason(r) for r in why[:2]) if why else f"تقييم {a.get('score') or 0:.0f}"
             return f"حللها البوت ورفضها: {txt}"
+        d = (getattr(self, "_dropped", None) or {}).get(mint)
+        if d:
+            why = {"no supported pool": "لا توجد لها حزمة سيولة مدعومة لجلب الشموع",
+                   "analysis limit": "تجاوزت حد التحليل في المسح"}.get(d.get("why"), ar_reason(d.get("why", "")))
+            return "تجتاز الفلاتر الأولية لكن المسح استبعدها: " + why
         p = parse_token(m["record"])
         if p:
             _, rej = prefilter_tokens([p], self.s)
@@ -245,6 +250,11 @@ class MarketReporter:
                 c[1] += _n(t.get("pnl_usd"))
             if side == "BUY" and t.get("mode") in ("paper", "live"):
                 trades.setdefault(t["mint"], [0, 0.0])[0] += 1
+        try:
+            import json
+            self._dropped = json.loads(await self.state.get_meta("scan_dropped") or "{}")
+        except Exception:
+            self._dropped = {}
         analyses = {}
         for a in await self.db.analyses_since(datetime.now(timezone.utc) - timedelta(hours=48)):
             analyses[a["mint"]] = a            # latest wins (ordered by time)

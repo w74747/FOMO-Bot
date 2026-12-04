@@ -404,3 +404,12 @@ async def test_market_movers_join_the_scan():
     toks = await sc.discover_tokens()
     assert J.calls == [["QI"], ["OLD"]]                      # movers once, not again as known coins
     assert {"QI", "OLD", "HOT"} <= {t["mint"] for t in toks}
+
+
+async def test_market_status_explains_coins_the_scan_dropped():
+    from src.analysis.market import MarketReporter
+    rep = MarketReporter(None, None, None, settings)
+    rep._dropped = {"QTC": {"why": "no supported pool", "ts": 0}}
+    rec = {"id": "QTC", "symbol": "QTC", "liquidity": 300000, "stats24h": {}, "audit": {}}
+    txt = await rep._bot_status({"mint": "QTC", "record": rec}, {}, set(), {}, {})
+    assert "حزمة سيولة" in txt, txt

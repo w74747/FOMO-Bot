@@ -270,8 +270,11 @@ class Scanner:
                 # Cheap on-chain safety check first (RPC, no candle quota): tokens with an active
                 # mint/freeze authority (tokenised stocks, bridged assets…) must not use up analysis slots.
                 safe = []
-                for t in kept:
+                dropped: dict[str, str] = {}
+                kept_all, over = kept, 0
+                for i, t in enumerate(kept):
                     if len(safe) >= self.s.MAX_ANALYZE_PER_SCAN:
+                        over = len(kept) - i
                         break
                     chk = await self.safety.mint_check(t["mint"])
                     if chk.get("ok", True):
@@ -279,6 +282,7 @@ class Scanner:
                     else:
                         key = (chk.get("reasons") or ["unsafe mint"])[0].split(" (")[0]
                         rejected[key] = rejected.get(key, 0) + 1
+                        dropped[t["mint"]] = key
                 kept = safe
                 pools = await self.gecko.best_pools([t["mint"] for t in kept])
                 out = []
@@ -287,11 +291,28 @@ class Scanner:
                         out.append((merge_token_into_pool(pools[t["mint"]], t), t))
                     else:
                         rejected["no supported pool"] = rejected.get("no supported pool", 0) + 1
+                        dropped[t["mint"]] = "no supported pool"
+                for t in kept_all[len(kept_all) - over:] if over else []:
+                    dropped[t["mint"]] = "analysis limit"
+                await self._save_dropped(dropped)
                 return len({t["mint"] for t in tokens}), out, rejected
             logger.warning("Jupiter discovery returned nothing; falling back to GeckoTerminal pools.")
         pools = await self.discover()
         kept, rejected = prefilter(pools, self.s)
         return len(pools), [(p, None) for p in kept[: self.s.MAX_ANALYZE_PER_SCAN]], rejected
+
+    async def _save_dropped(self, dropped: dict[str, str]):
+        """Coins that passed the cheap filters but were not analysed, and why (for /market)."""
+        try:
+            import json
+            prev = json.loads(await self.state.get_meta("scan_dropped") or "{}")
+            now = int(time.time())
+            prev = {m: v for m, v in prev.items() if now - v.get("ts", 0) < 72 * 3600}
+            for m, why in dropped.items():
+                prev[m] = {"why": why, "ts": now}
+            await self.state.set_meta("scan_dropped", json.dumps(prev))
+        except Exception as e:
+            logger.warning(f"save dropped failed: {e}")
 
     async def discover(self) -> list[PoolInfo]:
         pools: list[PoolInfo] = []
