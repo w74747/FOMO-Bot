@@ -491,7 +491,7 @@ class Scanner:
             it = cur.get(mint)
             if not it or it.get("status") == "holding":
                 continue
-            it["shadow"] = {"ok": v["ok"], "why": v["why"], "ts": now}
+            it["shadow"] = {"ok": v["ok"], "why": v["why"], "ts": now, "ref48": v.get("ref48")}
             if v.get("signal"):
                 it["bt_signal"] = v["signal"]        # ENTRY_ON_CLOSE: the back-test bought at this close
             else:

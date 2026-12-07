@@ -382,6 +382,23 @@ async def main():
                       "والطيار الآلي والتداول الحقيقي متوقفان. نراجع النتائج ثم تقرر أنت متى نعود للحقيقي.")
         await state.set_meta("paper_only_1127", "done")
 
+    async def live_auto_once():
+        """2026-12-07: Abdullah approved real trading again (with the 48 h crash filter). Same as
+        /live auto: the autopilot starts live when health and the last paper trades are positive and
+        stops it by its rules; kill switch 15 $ from the live peak counts from now."""
+        await asyncio.sleep(60)
+        if not autopilot or await state.get_meta("live_auto_1207"):
+            return
+        await autopilot.enable()
+        status = await autopilot.evaluate()
+        logger.info(f"live auto 12-07: {status}")
+        await tg.send("🤖 <b>عاد التداول الحقيقي بقرارك (الوضع التلقائي)</b>\n"
+                      f"صفقة {settings.LIVE_POSITION_USD:.0f}$ · حتى {settings.LIVE_MAX_OPEN_POSITIONS} مراكز · "
+                      f"حد خسارة يومي {settings.LIVE_DAILY_LOSS_USD:.0f}$ · إيقاف طوارئ عند خسارة "
+                      f"{settings.AUTO_KILL_USD:.0f}$ من أعلى نقطة · فلتر جديد: لا شراء لعملة هبطت أكثر من "
+                      f"{settings.MAX_DROP_48H:.0%} خلال 48 ساعة.\nالحالة: {status}\nللإيقاف: /live off · للطوارئ: /stop")
+        await state.set_meta("live_auto_1207", "done")
+
     async def missed_once():
         await asyncio.sleep(150)
         if db.ready and not await state.get_meta("missed_v2"):
@@ -488,6 +505,7 @@ async def main():
         asyncio.create_task(gate_once(), name="gate-once"),
         asyncio.create_task(check_1127_once(), name="check-1127"),
         asyncio.create_task(paper_only_once(), name="paper-only-1127"),
+        asyncio.create_task(live_auto_once(), name="live-auto-1207"),
         asyncio.create_task(review_1130_once(), name="review-1130"),
         asyncio.create_task(entry_mode_once(), name="entry-mode-once"),
         asyncio.create_task(fine_loop(), name="fine-candles"),

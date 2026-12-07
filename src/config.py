@@ -166,6 +166,7 @@ class Settings(BaseSettings):
     ENTRY_CLOSE_MAX_AGE_MIN: float = 20.0
     ENTRY_CLOSE_MAX_GAP: float = 0.03
     KNOWN_COINS_RECHECK: bool = True
+    MAX_DROP_48H: float = 0.40            # no entry when the price is > 40% below its close 48 h ago (12-07)
     SCAN_MARKET_MOVERS: bool = True       # daily-report risers (>= 7 days old) join the scan
     # strategy health: live entries only while the realistic back-test across ALL stored coins
     # averaged more than HEALTH_MIN_PCT per trade over the last HEALTH_WINDOW_DAYS (lagged so

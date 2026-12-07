@@ -426,3 +426,18 @@ async def test_broken_wave_waits_for_new_high_without_time_ban(env):
     assert it["status"] == "waiting" and it["shadow"]["ok"] is False
     assert not await state.r.exists(f"fb:cooldown:{MINT}")
     assert any("بانتظار موجة جديدة" in m for m in msgs)
+
+
+async def test_no_entry_when_the_coin_crashed_more_than_40pct_in_48h(env):
+    state, db, jup, mon, msgs = env
+    await state.set_watch_item(MINT, {**watch_item(), "shadow": {"ok": True, "why": "", "ts": time.time(),
+                                                                 "ref48": 1.5}})
+    await step(mon, jup, 0.78)
+    await step(mon, jup, 0.80)                     # 0.80 < 1.5 * 0.6 -> no buy
+    assert await state.get_position(MINT) is None
+    assert any("تنهار" in m for m in msgs)
+    await state.set_watch_item(MINT, {**watch_item(), "shadow": {"ok": True, "why": "", "ts": time.time(),
+                                                                 "ref48": 1.2}})
+    await step(mon, jup, 0.78)
+    await step(mon, jup, 0.80)                     # 0.80 >= 1.2 * 0.6 -> buy
+    assert await state.get_position(MINT)

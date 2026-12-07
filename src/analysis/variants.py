@@ -39,6 +39,7 @@ def run_variant(hourly: list[Candle], fine: list[Candle], p: StrategyParams, liq
                 time_mult: float | None = None, hour_cut: bool = False, bounce: float = 0.02,
                 tp: float | None = None, stop_pct: float | None = None, detail: list | None = None,
                 min_dip: float = 0.0, min_wave: float = 0.0, block_after_cancel: bool = True,
+                max_drop_48h: float = 0.0,
                 slip: float = 0.007, cache: dict | None = None) -> list[float]:
     if len(hourly) < WARMUP_H + 24 or not fine:
         return []
@@ -107,6 +108,8 @@ def run_variant(hourly: list[Candle], fine: list[Candle], p: StrategyParams, liq
                     continue
                 if min_dip and 1 - f / ref_high < min_dip:
                     continue                      # bounce came before a deep enough dip: skip it
+                if max_drop_48h and h >= 48 and f < hourly[h - 48].c * (1 - max_drop_48h):
+                    continue                      # crash filter, as in backtest()
                 fill = f
                 scale = fill / lv["entry"]
                 stop, tp1, tp2 = lv["stop"] * scale, lv["tp1"] * scale, lv["tp2"] * scale

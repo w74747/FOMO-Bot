@@ -65,7 +65,9 @@ def shadow_states(datasets: dict, params: dict, position_usd: float, fee_usd: fl
                      "tp1": plan.tp1, "tp2": plan.tp2, "stop_pct": plan.stop_pct,
                      "time_stop_hours": plan.time_stop_hours, "median_drop": st["median_drop"],
                      "median_rise": st["median_rise"], "avg_cycle_hours": st["avg_cycle_hours"],
-                     "bt_armed": st["armed"], "signal": signal}
+                     "bt_armed": st["armed"], "signal": signal,
+                     # close 48 h before the current hour: live skips entries > MAX_DROP_48H below it
+                     "ref48": cs[-49].c if len(cs) > 49 and cs[-49].ts == last - 48 * 3600 else None}
     return out
 
 

@@ -121,3 +121,18 @@ def test_entry_mode_models_runs():
     rows = entry_mode_models(ds, asdict(p), 20, 0.02, {"bounce_pct": 0.02, "entry_slip": 0.007, "body_only": True})
     assert len(rows) == len(ENTRY_MODE_MODELS) and rows[1]["all"]["n"] > 0
     assert "توقيت" in format_gate_models(rows, "توقيت")
+
+
+def test_backtest_crash_filter_skips_entries_far_below_the_48h_close():
+    from src.analysis.backtest import backtest
+    from src.config import settings
+    from src.trading.strategy import StrategyParams
+    from tests.test_finetest import series
+    p = StrategyParams.from_settings(settings)
+    hourly, _ = series(hours=700, period=30)
+    kw = {"bounce_pct": 0.02, "entry_slip": 0.007, "body_only": True}
+    a = backtest(hourly, p.zigzag_pct, p, 300_000, 20, **kw)
+    b = backtest(hourly, p.zigzag_pct, p, 300_000, 20, max_drop_48h=0.01, **kw)  # almost every dip is "a crash"
+    c = backtest(hourly, p.zigzag_pct, p, 300_000, 20, max_drop_48h=0.99, **kw)  # never triggers
+    ra, rb, rc = (getattr(x, "returns", x) for x in (a, b, c))
+    assert len(rb) < len(ra) and len(rc) == len(ra)

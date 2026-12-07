@@ -195,6 +195,12 @@ class Monitor:
                 if price > item["entry"] * 1.05:
                     item.update(status="waiting", local_min=None)  # bounced too far, missed it
                     changed = True
+                elif self._crashed_48h(item, price):
+                    # same rule as the back-test (max_drop_48h): falling coin, not a wave
+                    item.update(status="waiting", local_min=None)
+                    changed = True
+                    await self._notify_item(item, f"⛔ <b>{sym}</b>: لا شراء — السعر أقل بأكثر من "
+                                                  f"{self.s.MAX_DROP_48H:.0%} من سعرها قبل 48 ساعة (عملة تنهار).")
                 elif time.time() - self._liq_unstable_at.get(mint, 0) < self.s.LIQUIDITY_ENTRY_BLOCK_MIN * 60:
                     logger.info(f"entry on {item.get('symbol')} skipped: liquidity was unstable recently")
                 else:
@@ -252,6 +258,11 @@ class Monitor:
             if it.get("status") == "holding":
                 done.append(it.get("symbol") or mint[:6])
         return done
+
+    def _crashed_48h(self, item: dict, price: float) -> bool:
+        cap = getattr(self.s, "MAX_DROP_48H", 0)
+        ref = (item.get("shadow") or {}).get("ref48")
+        return bool(cap and ref and price < ref * (1 - cap))
 
     def _shadow_ok(self, item: dict) -> bool:
         """Only trade what the back-test would trade right now (fresh shadow verdict required)."""

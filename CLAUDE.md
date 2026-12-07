@@ -59,7 +59,16 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
 - Telegram "Conflict: terminated by other getUpdates" right after a deploy is the old
   instance shutting down — harmless.
 
-## Current state (2026-11-27)
+## Current state (2026-12-07)
+- LIVE BACK ON (Abdullah's decision 2026-12-07 15:21 Muscat, after the 12-07 review; I had advised
+  more paper first): one-off live_auto_1207 = /live auto (autopilot on, kill-switch baseline reset
+  12-07). Sizes unchanged: LIVE_POSITION_USD 20 (Railway), max 6 open, daily loss 15 $, kill 15 $.
+  Same day the 48 h crash filter was applied (approved): MAX_DROP_48H 0.40 -> backtest()
+  max_drop_48h (via bt_kwargs: shadow / reconcile / health), shadow "ref48" (hourly close 48 h
+  before the current hour), Monitor._crashed_48h blocks the entry with a message. The hourly
+  monitor must not turn live off/on by itself beyond the autopilot rules; report to Abdullah.
+
+## State 2026-11-27 .. 12-07 (history)
 - PAPER ONLY until Abdullah decides (his call 2026-11-27): the lower-lows gate was dropped and
   the bot runs paper only for 3 days (to 2026-11-30) to watch the results. One-off
   paper_only_1127 disabled the autopilot and set live off. The monitor must NOT re-enable

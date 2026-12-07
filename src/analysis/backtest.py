@@ -33,6 +33,8 @@ def bt_kwargs(settings) -> dict:
     if not getattr(settings, "BT_REALISTIC", False):
         return {}
     kw = {"bounce_pct": settings.BOUNCE_CONFIRM_PCT, "entry_slip": settings.BT_ENTRY_SLIP, "body_only": True}
+    if getattr(settings, "MAX_DROP_48H", 0):
+        kw["max_drop_48h"] = settings.MAX_DROP_48H
     if getattr(settings, "ENTRY_ON_CLOSE", False):
         kw["close_entry"] = True
     return kw
@@ -105,6 +107,7 @@ def backtest(
     cooldowns: dict | None = None,
     skip_gates: tuple[str, ...] = (),
     close_entry: bool = False,
+    max_drop_48h: float = 0.0,
     open_log: dict | None = None,
 ) -> BacktestResult:
     """`bounce_pct` (optional) models the live entry: after the price touches the entry level the
@@ -235,6 +238,10 @@ def backtest(
                     continue
                 armed_low = None
             if fill is None:
+                continue
+            if max_drop_48h and i >= 48 and fill < candles[i - 48].c * (1 - max_drop_48h):
+                # crash filter (12-07 review): a coin that lost > 40% in 48 h is falling, not waving
+                armed_low = None
                 continue
             scale = fill / lv["entry"]
             pos = {
