@@ -38,7 +38,7 @@ def run_variant(hourly: list[Candle], fine: list[Candle], p: StrategyParams, liq
                 fee_usd: float, *, entry: str = "dip", exit: str = "current", trail: float | None = None,
                 time_mult: float | None = None, hour_cut: bool = False, bounce: float = 0.02,
                 tp: float | None = None, stop_pct: float | None = None, detail: list | None = None,
-                min_dip: float = 0.0, min_wave: float = 0.0,
+                min_dip: float = 0.0, min_wave: float = 0.0, block_after_cancel: bool = True,
                 slip: float = 0.007, cache: dict | None = None) -> list[float]:
     if len(hourly) < WARMUP_H + 24 or not fine:
         return []
@@ -96,7 +96,12 @@ def run_variant(hourly: list[Candle], fine: list[Candle], p: StrategyParams, liq
                 prev_low = armed_low
                 f, armed_low = _close_entry(bar, lv, bounce, slip, armed_low)
                 if f == "cancel":
-                    blocked = True
+                    # live rule: a wave that broke the stop before the bounce waits for a new high;
+                    # block_after_cancel=False re-arms as soon as the price is back above the stop
+                    if block_after_cancel:
+                        blocked = True
+                    else:
+                        armed_low = None
                     continue
                 if f is None or f == "missed":
                     continue
@@ -139,7 +144,7 @@ def run_variant(hourly: list[Candle], fine: list[Candle], p: StrategyParams, liq
                     "bounce": (bar.c / prev_low - 1) if entry == "dip" and prev_low else 0.0,
                     "median_drop": stats.median_drop, "median_rise": stats.median_rise,
                     "cycle_h": stats.avg_cycle_hours, "n_cycles": stats.n_cycles,
-                    "liquidity": liq, "hour_utc": (bar.ts // 3600) % 24, "ts": bar.ts,
+                    "liquidity": liq, "hour_utc": (bar.ts // 3600) % 24, "ts": bar.ts, "h": h,
                 }
             pos = {"entry": fill, "stop": stop, "tp1": tp1, "tp2": tp2, "half": False, "realized": -fee, "f": feats,
                    "peak": fill, "trail": trail if trail is not None else trail_pct(stats.median_drop, p),

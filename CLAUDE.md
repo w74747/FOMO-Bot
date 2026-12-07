@@ -234,6 +234,13 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   last 3 days, age >= 7 d) through Jupiter, same filters (Scanner.mover_tokens, SCAN_MARKET_MOVERS);
   the report showed QI / KNOTS / ALLINU passing the filters but never in a scan's lists.
 
+- 12-07 REVIEW (scheduled check-in): src/analysis/signals.py signal_study on the 5-min close model:
+  gates from pool_trades flow (net buy / buy share 15-60 min, only trades with covered windows),
+  smart-wallet buys 2 h (wallets with the same coin set = one entity; Birdeye PnL overlaps the
+  period -> optimistic), holder change 6/24 h, market mood (median 24 h change of our pools),
+  coin 48 h change, lower low; rule re-runs: no "wait for new high" (run_variant
+  block_after_cancel=False), time stop x0.75/1/2/3. One-off signals_v1, /signals. Also sends the
+  paper trades since the waves filter split by source (market report vs normal scan).
 - LAUNCH SNIPER (Abdullah 2026-11-30, PAPER ONLY, separate table snipe_trades, never the
   paper/live books): LaunchSniper in launches.py. Every 2 min Jupiter toptrending/toptraded 5m:
   coins < 1 day old, liquidity >= 20k$, volume >= 50k$, mint+freeze authority off, not sus,

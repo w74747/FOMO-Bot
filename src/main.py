@@ -291,6 +291,13 @@ async def main():
             if await tg.variants_job(tp=True):
                 await state.set_meta("tpfixed_v1", "done")
 
+    async def signals_once():
+        # the 2026-12-07 review (scheduled check-in): run once after this deploy
+        await asyncio.sleep(240)
+        if db.ready and not await state.get_meta("signals_v1") and tg._guard("factors"):
+            if await tg.signals_job():
+                await state.set_meta("signals_v1", "done")
+
     async def rise_once():
         await asyncio.sleep(300)
         if db.ready and not await state.get_meta("rise_v1"):
@@ -490,6 +497,7 @@ async def main():
         asyncio.create_task(snipe_loop(), name="snipe"),
         asyncio.create_task(variants_once(), name="variants-once"),
         asyncio.create_task(rise_once(), name="rise-once"),
+        asyncio.create_task(signals_once(), name="signals-once"),
         asyncio.create_task(tp_once(), name="tp-once"),
         asyncio.create_task(factors_once(), name="factors-once"),
         asyncio.create_task(filters_once(), name="filters-once"),

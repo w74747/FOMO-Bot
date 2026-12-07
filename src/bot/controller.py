@@ -67,6 +67,7 @@ COMMANDS = [
     ("variants", "تجارب أفكار مختلفة (كسر القمة، طرق خروج) على شموع 5 دقائق"),
     ("rise", "كم ارتفعت عملاتنا بعد شرائنا مقارنة بما حققناه"),
     ("factors", "ما الذي يميز الصفقات الرابحة؟ (عوامل الدخول)"),
+    ("signals", "اختبار إشارات الدخول: التدفق والمحافظ الذكية والملاك والسوق"),
     ("params", "الإعدادات الحالية للاستراتيجية"),
     ("resetparams", "العودة للإعدادات الافتراضية"),
     ("wallet", "المحفظة الحقيقية والرصيد"),
@@ -133,7 +134,7 @@ class TelegramController:
             "resume": self.cmd_resume, "closeall": self.cmd_closeall, "report": self.cmd_report,
             "collect": self.cmd_collect, "optimize": self.cmd_optimize, "apply": self.cmd_apply,
             "regime": self.cmd_regime, "reconcile": self.cmd_reconcile, "whatif": self.cmd_whatif, "finetest": self.cmd_finetest, "finegrid": self.cmd_finegrid, "flow": self.cmd_flow,
-            "wallets": self.cmd_wallets, "market": self.cmd_market, "variants": self.cmd_variants, "rise": self.cmd_rise, "factors": self.cmd_factors,
+            "wallets": self.cmd_wallets, "market": self.cmd_market, "variants": self.cmd_variants, "rise": self.cmd_rise, "factors": self.cmd_factors, "signals": self.cmd_signals,
             "params": self.cmd_params, "resetparams": self.cmd_resetparams,
             "watch": self.cmd_watch, "unwatch": self.cmd_unwatch, "mylist": self.cmd_mylist,
             "ban": self.cmd_ban, "unban": self.cmd_unban,
@@ -652,6 +653,84 @@ class TelegramController:
             return None
         finally:
             self._busy.discard("factors")
+
+    async def cmd_signals(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if not self.db.ready:
+            await self._reply(update, "قاعدة البيانات غير متصلة.")
+            return
+        if not self._guard("factors"):
+            await self._reply(update, "⏳ تحليل آخر يعمل بالفعل.")
+            return
+        await self._reply(update, "⏳ أختبر إشارات الدخول (التدفق، المحافظ الذكية، الملاك، السوق)… (دقائق)")
+        self._spawn(self.signals_job())
+
+    async def signals_job(self) -> str | None:
+        """2026-12-07 review: entry gates from flow / smart wallets / holders / market on the
+        honest 5-min model, plus a summary of the paper trades since the waves >= 25% filter."""
+        from src.analysis.signals import format_signals, signal_study
+        try:
+            mints = {p["pool"]: p["mint"] for p in await self.db.tracked_pools(min_candles=1)}
+            base = await self._fine_datasets()
+            datasets, flows, holders = [], {}, {}
+            for pool, hraw, fraw, liq in base:
+                mint = mints.get(pool, "")
+                datasets.append((pool, mint, hraw, fraw, liq))
+                tr = await self.db.load_trades(pool)
+                if tr:
+                    flows[pool] = [(int(t["ts"]), t["kind"], float(t["usd"] or 0), t["trader"]) for t in tr]
+                if mint:
+                    hs = await self.db.holders_series(mint)
+                    if hs:
+                        holders[mint] = [(int(a), int(b)) for a, b in hs if b]
+            # wallets that trade exactly the same set of our coins count as one entity
+            entity = {}
+            for w in await self.db.smart_wallets(min_coins=1):
+                coins = frozenset((w.get("symbols") or "").split(","))
+                entity[w["wallet"]] = coins if len(coins) >= 2 else w["wallet"]
+            params = await load_params(self.state, self.s)
+            fee_usd = await self.state.tx_fee_usd(self.s)
+            with ProcessPoolExecutor(max_workers=1) as ex:
+                res = await asyncio.get_running_loop().run_in_executor(
+                    ex, signal_study, datasets, asdict(params), self.s.MAX_POSITION_USD, fee_usd,
+                    bt_kwargs(self.s), flows, holders, entity)
+            text_out = format_signals(res)
+            logger.info("SIGNALS\n" + text_out)
+            await self.send(text_out)
+            summary = await self._paper_since_filter()
+            logger.info("PAPER SINCE FILTER\n" + summary)
+            await self.send(summary)
+            return text_out
+        except Exception as e:
+            logger.exception("signals failed")
+            await self.send(f"❌ فشل التحليل: {escape(str(e))[:300]}")
+            return None
+        finally:
+            self._busy.discard("factors")
+
+    async def _paper_since_filter(self) -> str:
+        from datetime import datetime, timezone
+        since = datetime(2026, 12, 1, 12, 30, tzinfo=timezone.utc)
+        rows = [t for t in await self.db.trades_since(since) if t.get("mode") == "paper"]
+        movers = set(await self.db.recent_movers(30, 0))
+        per: dict[str, dict] = {}
+        for t in rows:
+            c = per.setdefault(t["mint"], {"sym": t.get("symbol") or t["mint"][:4], "buys": 0, "pnl": 0.0})
+            if str(t.get("side")).upper() == "BUY":
+                c["buys"] += 1
+            else:
+                c["pnl"] += float(t.get("pnl_usd") or 0)
+        groups = {"من تقرير السوق": [], "من المسح العادي": []}
+        for m, c in per.items():
+            groups["من تقرير السوق" if m in movers else "من المسح العادي"].append(c)
+        L = ["📝 <b>الصفقات الورقية منذ فلتر الموجات ≥ 25% (01/12 12:30 UTC)</b>"]
+        for g, cs in groups.items():
+            if cs:
+                L.append(f"• {g}: {sum(c['buys'] for c in cs)} صفقة · صافي {sum(c['pnl'] for c in cs):+.2f}$ — "
+                         + "، ".join(f"{escape(c['sym'])} {c['pnl']:+.2f}$ ({c['buys']})"
+                                    for c in sorted(cs, key=lambda c: -c['pnl'])))
+        L.append(f"المجموع: {sum(c['buys'] for c in per.values())} صفقة · "
+                 f"صافي {sum(c['pnl'] for c in per.values()):+.2f}$")
+        return "\n".join(L)
 
     async def cmd_rise(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not self.db.ready:
