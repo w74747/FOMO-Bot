@@ -241,6 +241,16 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   coin 48 h change, lower low; rule re-runs: no "wait for new high" (run_variant
   block_after_cancel=False), time stop x0.75/1/2/3. One-off signals_v1, /signals. Also sends the
   paper trades since the waves filter split by source (market report vs normal scan).
+  RESULT signals_v1 (2026-12-07 11:08 UTC, 105 pools, 230 trades, A / B / before 26-11 / after):
+  current +0.58% (+1.70 / -0.60 / +0.88 / +0.20) = honest edge still thin. Only consistent gate:
+  coin NOT down > 40% in 48 h: kept 173 tr +1.66% (+2.54 / +0.53 / +1.71 / +1.60) vs same trades
+  +0.35%, excluded 36 tr -5.92% -> proposed to Abdullah (paper), NOT applied yet. Flow / smart /
+  holders: only 24 covered trades (flow kept for <= 12 pools since 11-29) -> inconclusive, re-test
+  later. Market mood >= -5% / >= 0: mixed. Lower low: +1.01 vs +0.58 overall, not consistent.
+  No "wait for new high": worse on B and late -> keep. Time stop x0.75/x1/x3 worse, x2 ~= current
+  -> keep x1.5. Paper since the waves filter: 17 trades +25.02$ (report-origin PQC/QI/Slingoor
+  +16.77$ in 8; Rings/Pois/HOGE/WASTED/Huss +7.56$ in 9; the "source" split in the message is wrong:
+  recent_movers(30) contains almost every coin).
 - LAUNCH SNIPER (Abdullah 2026-11-30, PAPER ONLY, separate table snipe_trades, never the
   paper/live books): LaunchSniper in launches.py. Every 2 min Jupiter toptrending/toptraded 5m:
   coins < 1 day old, liquidity >= 20k$, volume >= 50k$, mint+freeze authority off, not sus,
