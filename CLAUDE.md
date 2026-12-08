@@ -67,6 +67,10 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   max_drop_48h (via bt_kwargs: shadow / reconcile / health), shadow "ref48" (hourly close 48 h
   before the current hour), Monitor._crashed_48h blocks the entry with a message. The hourly
   monitor must not turn live off/on by itself beyond the autopilot rules; report to Abdullah.
+  First night live (12-07/08): Slingoor -4.91 (paper -4.74), Rings -0.58 (-0.10), Pois -2.97 (-3.07)
+  = -8.46$ vs paper -7.91$ on the same trades (gap < 1%/trade; losses = market, not execution).
+  Kill switch used 8.46 of 15 $. 2026-12-08 05:05 UTC (Abdullah OK): LIVE_POSITION_USD 20 -> 10
+  on Railway (more trades for the same remaining risk); paper stays 20 $.
 
 ## State 2026-11-27 .. 12-07 (history)
 - PAPER ONLY until Abdullah decides (his call 2026-11-27): the lower-lows gate was dropped and
