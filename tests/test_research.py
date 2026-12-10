@@ -413,3 +413,22 @@ async def test_market_status_explains_coins_the_scan_dropped():
     rec = {"id": "QTC", "symbol": "QTC", "liquidity": 300000, "stats24h": {}, "audit": {}}
     txt = await rep._bot_status({"mint": "QTC", "record": rec}, {}, set(), {}, {})
     assert "حزمة سيولة" in txt, txt
+
+
+def test_research_tokens_only_liquidity_or_concentration_rejects():
+    from src.analysis.scanner import research_tokens
+    base = {"name": "", "price": 1, "liquidity": 3e5, "fdv": 2e6, "age_days": 40, "volume_24h": 5e5,
+            "holders": 3000, "organic_score": 50, "top_holders_pct": 0.2, "mint_disabled": True,
+            "freeze_disabled": True, "is_sus": False}
+    s = settings.model_copy(update={"MIN_LIQUIDITY_USD": 50_000, "PAPER_ONLY_MIN_LIQUIDITY_USD": 0,
+                                    "MIN_VOLUME_24H_USD": 50_000, "MIN_ORGANIC_SCORE": 0,
+                                    "RESEARCH_COLLECT": True, "RESEARCH_MIN_LIQUIDITY_USD": 30_000,
+                                    "RESEARCH_MAX_PER_SCAN": 20})
+    toks = [{**base, "mint": "OK", "symbol": "OK"},
+            {**base, "mint": "LIQ", "symbol": "LIQ", "liquidity": 40_000},
+            {**base, "mint": "TINY", "symbol": "TINY", "liquidity": 10_000},
+            {**base, "mint": "CONC", "symbol": "CONC", "top_holders_pct": 0.8},
+            {**base, "mint": "YOUNG", "symbol": "YOUNG", "liquidity": 40_000, "age_days": 1},
+            {**base, "mint": "SUS", "symbol": "SUS", "top_holders_pct": 0.8, "is_sus": True}]
+    out = {t["mint"]: t["research"] for t in research_tokens(toks, s)}
+    assert out == {"LIQ": "low liquidity", "CONC": "concentrated holders"}

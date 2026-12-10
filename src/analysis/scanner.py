@@ -126,6 +126,26 @@ def prefilter_tokens(tokens: list[dict], s) -> tuple[list[dict], dict[str, int]]
     return ranked, rejected
 
 
+def research_tokens(tokens: list[dict], s) -> list[dict]:
+    """Coins rejected ONLY for liquidity between RESEARCH_MIN_LIQUIDITY_USD and the real minimum,
+    or ONLY for concentrated holders (12-10, research: their candles are stored for a later
+    back-test; never watched or traded)."""
+    if not getattr(s, "RESEARCH_COLLECT", False):
+        return []
+    relaxed = s.model_copy(update={"MIN_LIQUIDITY_USD": s.RESEARCH_MIN_LIQUIDITY_USD,
+                                   "PAPER_ONLY_MIN_LIQUIDITY_USD": 0, "MAX_TOP10_HOLDER_PCT": 100.0})
+    kept, _ = prefilter_tokens(tokens, s)
+    wide, _ = prefilter_tokens(tokens, relaxed)
+    have = {t["mint"] for t in kept}
+    out = []
+    for t in wide:
+        if t["mint"] in have:
+            continue
+        why = ("low liquidity" if t["liquidity"] < s.MIN_LIQUIDITY_USD else "concentrated holders")
+        out.append({**t, "research": why})
+    return sorted(out, key=lambda t: -t["volume_24h"])[: s.RESEARCH_MAX_PER_SCAN]
+
+
 def merge_token_into_pool(pool: PoolInfo, t: dict) -> PoolInfo:
     """Use Jupiter's aggregated numbers (liquidity across all pools, real token age)."""
     pool.symbol = t["symbol"] or pool.symbol
@@ -267,6 +287,7 @@ class Scanner:
             tokens = await self.discover_tokens()
             if tokens:
                 kept, rejected = prefilter_tokens(tokens, self.s)
+                self._research = research_tokens(tokens, self.s)
                 # Cheap on-chain safety check first (RPC, no candle quota): tokens with an active
                 # mint/freeze authority (tokenised stocks, bridged assets…) must not use up analysis slots.
                 safe = []
@@ -383,6 +404,44 @@ class Scanner:
             candles = fresh
         await self.db.save_candles(addr, pool.mint, pool.symbol, pool.liquidity_usd, fresh)
         return candles
+
+    async def collect_research(self, tokens: list[dict]) -> int:
+        """Store hourly candles of the research coins (low liquidity 30-50k$ / concentrated
+        holders). The 5-min loop then picks them up like any tracked pool. No trading."""
+        if not tokens or not getattr(self.db, "ready", False) or getattr(self.gecko, "fallback", False):
+            return 0
+        import json
+        try:
+            safe = []
+            for t in tokens:
+                chk = await self.safety.mint_check(t["mint"])
+                if chk.get("ok", True):
+                    safe.append(t)
+            pools = await self.gecko.best_pools([t["mint"] for t in safe])
+            reg = json.loads(await self.state.get_meta("research_pools") or "{}")
+            n = 0
+            for t in safe:
+                pool = pools.get(t["mint"])
+                if not pool:
+                    continue
+                pool = merge_token_into_pool(pool, t)
+                try:
+                    await self.get_candles(pool)
+                except HttpError as e:
+                    logger.warning(f"research candles {t['symbol']}: {e}")
+                    continue
+                reg[pool.pool_address] = {"mint": t["mint"], "symbol": t["symbol"], "why": t["research"],
+                                          "liq": t["liquidity"], "top10": t.get("top_holders_pct"),
+                                          "ts": int(time.time())}
+                n += 1
+            await self.state.set_meta("research_pools", json.dumps(reg))
+            logger.info(f"research: {n} of {len(tokens)} coins stored "
+                        f"({sum(1 for t in tokens if t['research'] == 'low liquidity')} low liquidity), "
+                        f"{len(reg)} research pools in total")
+            return n
+        except Exception as e:
+            logger.warning(f"research collection failed: {e}")
+            return 0
 
     async def collect_fine(self) -> tuple[int, int]:
         """5-minute candles of the active pools (research). First time: page back
@@ -589,6 +648,7 @@ class Scanner:
             accepted = (manual_ok + real_ok[: self.s.WATCHLIST_SIZE]   # user coins come on top
                         + paper_ok[: getattr(self.s, "PAPER_ONLY_WATCH_SIZE", 0)])
             accepted = await self._update_watchlist(accepted)
+            await self.collect_research(getattr(self, "_research", []))
             await self.state.mark_scan()
             await self.shadow_refresh()
             await self.update_health()

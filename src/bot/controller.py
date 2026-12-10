@@ -611,10 +611,16 @@ class TelegramController:
         await self._reply(update, "⏳ أجرب 324 تركيبة على شموع 5 دقائق… (عدة دقائق)")
         self._spawn(self.fine_job(grid=True))
 
-    async def _fine_datasets(self) -> list[tuple]:
+    async def _fine_datasets(self, research: str = "exclude") -> list[tuple]:
+        """research: "exclude" (default: the coins the strategy can trade), "only" (the 12-10
+        research coins: 30-50k$ liquidity / concentrated holders) or "all"."""
+        import json
+        reg = json.loads(await self.state.get_meta("research_pools") or "{}")
         datasets = []
         liqs = {p["pool"]: p["liquidity_usd"] for p in await self.db.tracked_pools(min_candles=1)}
         for pool in await self.db.fine_pools():
+            if (research == "exclude" and pool in reg) or (research == "only" and pool not in reg):
+                continue
             fine = await self.db.load_fine(pool)
             if len(fine) < 500:
                 continue

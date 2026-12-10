@@ -85,6 +85,14 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   best; fixed 24% -0.30, 22% -0.44, 20% -1.34; band 25/23 +0.06, 25/22 +0.11, 25/20 +0.04,
   26/22 +0.64 -> keep the fixed 25% gate (PINO-type misses are the price of it).
 
+- RESEARCH COINS (Abdullah OK 2026-12-10, data only, never watched/traded): scanner.research_tokens =
+  coins rejected ONLY for liquidity 30-50k$ (RESEARCH_MIN_LIQUIDITY_USD) or ONLY for top-10 holders
+  > MAX_TOP10_HOLDER_PCT; Scanner.collect_research stores their hourly candles each scan (<= 20,
+  mint check first) and registers them in Redis meta "research_pools" {pool: mint, symbol, why, liq,
+  top10, ts}; fine_loop then adds 5-min candles. Controller._fine_datasets(research="exclude"|"only"|
+  "all") keeps the usual studies on tradeable coins. Test after ~2 weeks (~12-24) on the 5-min model.
+  Gecko: ~+10-15k calls/month.
+
 ## State 2026-11-27 .. 12-07 (history)
 - PAPER ONLY until Abdullah decides (his call 2026-11-27): the lower-lows gate was dropped and
   the bot runs paper only for 3 days (to 2026-11-30) to watch the results. One-off

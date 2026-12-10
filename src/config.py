@@ -167,7 +167,12 @@ class Settings(BaseSettings):
     ENTRY_CLOSE_MAX_GAP: float = 0.03
     KNOWN_COINS_RECHECK: bool = True
     MAX_DROP_48H: float = 0.40            # no entry when the price is > 40% below its close 48 h ago (12-07)
-    SCAN_MARKET_MOVERS: bool = True       # daily-report risers (>= 7 days old) join the scan
+    SCAN_MARKET_MOVERS: bool = True
+    # research (12-10): store candles of coins rejected only for 30-50k$ liquidity or concentrated
+    # holders, to back-test them later; they are never watched or traded
+    RESEARCH_COLLECT: bool = True
+    RESEARCH_MIN_LIQUIDITY_USD: float = 30_000
+    RESEARCH_MAX_PER_SCAN: int = 20       # daily-report risers (>= 7 days old) join the scan
     # strategy health: live entries only while the realistic back-test across ALL stored coins
     # averaged more than HEALTH_MIN_PCT per trade over the last HEALTH_WINDOW_DAYS (lagged so
     # those trades are closed). Paper keeps trading regardless, to keep measuring.
