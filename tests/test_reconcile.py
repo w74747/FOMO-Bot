@@ -48,3 +48,24 @@ def test_shadow_states():
     assert set(m) >= {"ok", "why"}
     if m["ok"]:
         assert m["stop"] < m["entry"] < m["tp1"] <= m["tp2"] and m["entry"] < m["ref_high"]
+
+
+def test_replay_finds_arm_and_buy_on_minute_prices():
+    from dataclasses import asdict
+    from src.analysis.replay import format_replay, replay_coin
+    from src.config import settings
+    from src.trading.strategy import StrategyParams
+    from tests.test_finetest import series
+    p = StrategyParams.from_settings(settings)
+    h, f = series(hours=900, period=30)
+    raw = [tuple(c) for c in h]
+    start, end = h[-72].ts, h[-1].ts
+    prices = []
+    for c in h[-72:]:                       # walk each hour o -> l -> h -> c in 15-minute steps
+        for k, px in enumerate((c.o, c.l, c.h, c.c)):
+            prices.append((c.ts + k * 900, px))
+    res = replay_coin(raw, 300_000, prices, asdict(p), 20, 0.02,
+                      {"bounce_pct": 0.02, "entry_slip": 0.007, "body_only": True}, start, end)
+    assert res["minutes"] == len([x for x in prices if start <= x[0] < end])
+    assert sum(res["why_hours"].values()) >= 70
+    assert format_replay("X", res, [])

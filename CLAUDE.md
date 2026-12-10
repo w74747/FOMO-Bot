@@ -72,6 +72,12 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   Kill switch used 8.46 of 15 $. 2026-12-08 05:05 UTC (Abdullah OK): LIVE_POSITION_USD 20 -> 10
   on Railway (more trades for the same remaining risk); paper stays 20 $.
 
+- 12-10 (Abdullah asked): src/analysis/replay.py replay_coin = hourly shadow verdict + monitor rules
+  replayed on 1-min jup_prices (why did watched coins like Rings rise without a buy?); market.py
+  _why_not compares the 24 h low with TODAY's entry (it moves up with new highs) -> misleading.
+  variants.run_variant wave_band=(enter, exit) + band_models: fixed 25% vs a band (Abdullah: "20~26%
+  instead of a fixed cut"), A/B/early/late with the crash filter. One-off replay_v1.
+
 ## State 2026-11-27 .. 12-07 (history)
 - PAPER ONLY until Abdullah decides (his call 2026-11-27): the lower-lows gate was dropped and
   the bot runs paper only for 3 days (to 2026-11-30) to watch the results. One-off

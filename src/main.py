@@ -382,6 +382,12 @@ async def main():
                       "والطيار الآلي والتداول الحقيقي متوقفان. نراجع النتائج ثم تقرر أنت متى نعود للحقيقي.")
         await state.set_meta("paper_only_1127", "done")
 
+    async def replay_once():
+        await asyncio.sleep(180)
+        if db.ready and not await state.get_meta("replay_v1"):
+            if await tg.missed_replay_job():
+                await state.set_meta("replay_v1", "done")
+
     async def live_auto_once():
         """2026-12-07: Abdullah approved real trading again (with the 48 h crash filter). Same as
         /live auto: the autopilot starts live when health and the last paper trades are positive and
@@ -506,6 +512,7 @@ async def main():
         asyncio.create_task(check_1127_once(), name="check-1127"),
         asyncio.create_task(paper_only_once(), name="paper-only-1127"),
         asyncio.create_task(live_auto_once(), name="live-auto-1207"),
+        asyncio.create_task(replay_once(), name="replay-1210"),
         asyncio.create_task(review_1130_once(), name="review-1130"),
         asyncio.create_task(entry_mode_once(), name="entry-mode-once"),
         asyncio.create_task(fine_loop(), name="fine-candles"),

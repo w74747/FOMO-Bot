@@ -39,7 +39,7 @@ def run_variant(hourly: list[Candle], fine: list[Candle], p: StrategyParams, liq
                 time_mult: float | None = None, hour_cut: bool = False, bounce: float = 0.02,
                 tp: float | None = None, stop_pct: float | None = None, detail: list | None = None,
                 min_dip: float = 0.0, min_wave: float = 0.0, block_after_cancel: bool = True,
-                max_drop_48h: float = 0.0,
+                max_drop_48h: float = 0.0, wave_band: tuple[float, float] | None = None,
                 slip: float = 0.007, cache: dict | None = None) -> list[float]:
     if len(hourly) < WARMUP_H + 24 or not fine:
         return []
@@ -49,6 +49,7 @@ def run_variant(hourly: list[Candle], fine: list[Candle], p: StrategyParams, liq
     out: list[float] = []
     stats = fit_at = None
     tradeable = blocked = False
+    listed = False                     # wave_band=(enter, exit): in at >= enter, out only below exit
     ref_high = armed_low = pos = None
     ref_ts = None
     recent: list[Candle] = []                      # 5-min closes for the breakout look-back
@@ -70,7 +71,14 @@ def run_variant(hourly: list[Candle], fine: list[Candle], p: StrategyParams, liq
                 stats = wave_stats(hourly[:h], p.zigzag_pct)
                 if cache is not None:
                     cache[key] = stats
-            gate = score(stats, liq, p.max_cycle_hours)[1] if stats else ["no stats"]
+            if wave_band and stats:
+                enter_at, exit_at = wave_band
+                listed = stats.median_drop >= (exit_at if listed else enter_at)
+                gate = score(stats, liq, p.max_cycle_hours, min_median_drop=0.0)[1]
+                if not listed:
+                    gate = gate + ["wave band"]
+            else:
+                gate = score(stats, liq, p.max_cycle_hours)[1] if stats else ["no stats"]
             tradeable = bool(stats) and not gate and build_plan(
                 stats.last_high, stats.median_drop, stats.median_rise, stats.avg_cycle_hours,
                 liq, pos_usd, p, fee_usd) is not None
@@ -406,7 +414,7 @@ FILTER_VARIANTS = [
 
 
 def filter_models(datasets: list[tuple], params: dict, pos_usd: float, fee_usd: float, bt_kw: dict,
-                  min_days: float = 2.0) -> dict:
+                  min_days: float = 2.0, variants: list | None = None) -> dict:
     """Entry filters from /factors, judged by pool halves A/B AND by time (first vs second half
     of the period), since the thresholds were picked on this same data."""
     known = {f.name for f in fields(StrategyParams)}
@@ -424,7 +432,7 @@ def filter_models(datasets: list[tuple], params: dict, pos_usd: float, fee_usd: 
         return {"pools": 0, "rows": [], "mid": 0}
     mid = statistics.median([c.ts for _, _, fine, _, _ in series for c in (fine[0], fine[-1])])
     rows = []
-    for name, kw in FILTER_VARIANTS:
+    for name, kw in (variants or FILTER_VARIANTS):
         tr = []
         for side, hourly, fine, liq, cache in series:
             det: list = []
@@ -437,10 +445,10 @@ def filter_models(datasets: list[tuple], params: dict, pos_usd: float, fee_usd: 
     return {"pools": len(series), "rows": rows, "mid": mid}
 
 
-def format_filters(res: dict) -> str:
+def format_filters(res: dict, title: str = "فلاتر الدخول من تحليل العوامل") -> str:
     from datetime import datetime, timezone
     mid = datetime.fromtimestamp(res["mid"], tz=timezone.utc).strftime("%d/%m") if res.get("mid") else "?"
-    L = [f"🧪 <b>فلاتر الدخول من تحليل العوامل</b> ({res['pools']} مجمع، شموع 5 دقائق، الحكم بالنصفين A/B "
+    L = [f"🧪 <b>{title}</b> ({res['pools']} مجمع، شموع 5 دقائق، الحكم بالنصفين A/B "
          f"وبالزمن: قبل {mid} / بعده)"]
     for r in res["rows"]:
         a = r["all"]
@@ -456,3 +464,24 @@ def format_filters(res: dict) -> str:
     L.append("✅ = رابح في النصفين A وB وفي الفترتين معاً. الحدود اختيرت من نفس البيانات، فالتأكيد الحقيقي "
              "يأتي من الأيام القادمة.")
     return "\n".join(L)
+
+
+BAND_VARIANTS = [
+    ("الحالي: حد ثابت 25%", {}),
+    ("حد ثابت 24%", {"wave_band": (0.24, 0.24)}),
+    ("حد ثابت 22%", {"wave_band": (0.22, 0.22)}),
+    ("حد ثابت 20%", {"wave_band": (0.20, 0.20)}),
+    ("نطاق: دخول ≥ 25% وخروج < 23%", {"wave_band": (0.25, 0.23)}),
+    ("نطاق: دخول ≥ 25% وخروج < 22%", {"wave_band": (0.25, 0.22)}),
+    ("نطاق: دخول ≥ 25% وخروج < 20%", {"wave_band": (0.25, 0.20)}),
+    ("نطاق: دخول ≥ 26% وخروج < 22%", {"wave_band": (0.26, 0.22)}),
+]
+
+
+def band_models(datasets: list[tuple], params: dict, pos_usd: float, fee_usd: float, bt_kw: dict,
+                min_days: float = 2.0) -> dict:
+    """Fixed wave-size threshold vs a band (enter at X, leave only below Y) on the 5-min close
+    model, with the current 48 h crash filter; A/B by pool and early/late halves."""
+    drop48 = (bt_kw or {}).get("max_drop_48h", 0.0)
+    return filter_models(datasets, params, pos_usd, fee_usd, bt_kw, min_days,
+                         [(n, {**kw, "max_drop_48h": drop48}) for n, kw in BAND_VARIANTS])

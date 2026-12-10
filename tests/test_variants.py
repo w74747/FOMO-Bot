@@ -67,3 +67,18 @@ def test_filter_models():
     base, deep = res["rows"][0]["all"]["n"], res["rows"][3]["all"]["n"]
     assert deep <= base
     assert "فلاتر الدخول" in format_filters(res)
+
+
+def test_wave_band_keeps_a_coin_listed_until_it_falls_below_exit():
+    from dataclasses import asdict
+    from src.analysis.variants import band_models
+    from src.config import settings
+    from src.trading.strategy import StrategyParams
+    from tests.test_finetest import series
+    p = StrategyParams.from_settings(settings)
+    ds = []
+    for i, per in enumerate((26, 30, 34)):
+        h, f = series(period=per)
+        ds.append((f"pool{i}", [tuple(c) for c in h], [tuple(c) for c in f[-12 * 24 * 10:]], 300_000))
+    res = band_models(ds, asdict(p), 20, 0.02, {"bounce_pct": 0.02, "entry_slip": 0.007})
+    assert res["pools"] == 3 and len(res["rows"]) == 8

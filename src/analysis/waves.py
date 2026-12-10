@@ -207,7 +207,8 @@ MAX_CYCLE_HOURS = 72.0   # the strategy trades waves of hours to ~3 days, not we
 MIN_MEDIAN_DROP = 0.25
 
 
-def score(stats: WaveStats, liquidity_usd: float, max_cycle_hours: float = MAX_CYCLE_HOURS) -> tuple[float, list[str]]:
+def score(stats: WaveStats, liquidity_usd: float, max_cycle_hours: float = MAX_CYCLE_HOURS,
+          min_median_drop: float | None = None) -> tuple[float, list[str]]:
     """0-100 score of how well a coin fits the 'repeating waves' pattern.
     Returns (score, reasons-for-rejection). A non-empty reasons list means rejected."""
     reasons = []
@@ -215,7 +216,7 @@ def score(stats: WaveStats, liquidity_usd: float, max_cycle_hours: float = MAX_C
         reasons.append(f"history too short ({stats.span_days:.1f}d)")
     if stats.n_cycles < 3:
         reasons.append(f"only {stats.n_cycles} complete waves")
-    if stats.median_drop < MIN_MEDIAN_DROP:
+    if stats.median_drop < (MIN_MEDIAN_DROP if min_median_drop is None else min_median_drop):
         reasons.append(f"waves too small ({stats.median_drop:.0%})")
     if stats.median_drop > 0.60:
         reasons.append(f"waves too violent ({stats.median_drop:.0%})")

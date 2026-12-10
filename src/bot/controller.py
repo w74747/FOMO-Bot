@@ -664,6 +664,60 @@ class TelegramController:
         await self._reply(update, "⏳ أختبر إشارات الدخول (التدفق، المحافظ الذكية، الملاك، السوق)… (دقائق)")
         self._spawn(self.signals_job())
 
+    async def missed_replay_job(self, hours: int = 72) -> str | None:
+        """2026-12-10: replay the monitor on 1-min Jupiter prices for the watched coins (why did
+        Rings rise without a buy?) + fixed wave threshold vs a band (enter 25%, leave below X)."""
+        from src.analysis.replay import format_replay, replay_coin
+        from src.analysis.variants import band_models, format_filters
+        try:
+            now = int(time.time())
+            start = now - hours * 3600
+            pools = {}
+            for t in await self.db.tracked_pools(min_candles=100):
+                pools.setdefault(t["mint"], t)
+            watch = await self.state.get_watchlist()
+            buys: dict[str, list[int]] = {}
+            from datetime import datetime, timezone
+            for t in await self.db.trades_since(datetime.fromtimestamp(start, tz=timezone.utc)):
+                if str(t.get("side")).upper() == "BUY" and t.get("mode") == "paper":
+                    buys.setdefault(t["mint"], []).append(t)
+            mints = list(dict.fromkeys(list(watch) + list(buys)))
+            params = asdict(await load_params(self.state, self.s))
+            fee = await self.state.tx_fee_usd(self.s)
+            parts = [f"🔍 <b>إعادة تشغيل المراقبة على أسعار الدقيقة (آخر {hours} ساعة)</b> — لماذا صعدت عملات "
+                     "دون شراء؟ (تقريب: البوت يقرأ السعر كل ثانيتين، والإعادة كل دقيقة)"]
+            loop = asyncio.get_running_loop()
+            with ProcessPoolExecutor(max_workers=1) as ex:
+                for m in mints:
+                    t = pools.get(m)
+                    if not t:
+                        continue
+                    raw = [tuple(c) for c in await self.db.load_candles(t["pool"], start - 60 * 86400)]
+                    prices = await self.db.jup_series(m, start)
+                    if len(raw) < 120 or not prices:
+                        continue
+                    res = await loop.run_in_executor(
+                        ex, replay_coin, raw, float(t.get("liquidity_usd") or 0), prices, params,
+                        self.s.MAX_POSITION_USD, fee, bt_kwargs(self.s), start, now, self.s.BOUNCE_CONFIRM_PCT,
+                        getattr(self.s, "MAX_DROP_48H", 0.0))
+                    sym = (watch.get(m) or {}).get("symbol") or t.get("symbol") or m[:4]
+                    parts.append(format_replay(escape(sym), res, buys.get(m, [])))
+            text_a = "\n\n".join(parts)
+            logger.info("REPLAY\n" + text_a)
+            await self.send(text_a)
+            datasets = await self._fine_datasets()
+            with ProcessPoolExecutor(max_workers=1) as ex:
+                res = await loop.run_in_executor(ex, band_models, datasets, params, self.s.MAX_POSITION_USD,
+                                                 fee, bt_kwargs(self.s))
+            text_b = format_filters(res, "حد الموجات: ثابت أم نطاق (دخول/خروج)؟")
+            logger.info("BANDS\n" + text_b)
+            await self.send(text_b)
+            return text_a
+        except Exception as e:
+            logger.exception("missed replay failed")
+            await self.send(f"❌ فشل التحليل: {escape(str(e))[:300]}")
+            return None
+
     async def signals_job(self) -> str | None:
         """2026-12-07 review: entry gates from flow / smart wallets / holders / market on the
         honest 5-min model, plus a summary of the paper trades since the waves >= 25% filter."""

@@ -445,6 +445,13 @@ class Database:
         rows = await self.pool.fetch("SELECT * FROM snipe_trades WHERE closed_at IS NOT NULL AND closed_at >= $1", ts)
         return [dict(r) for r in rows]
 
+    async def jup_series(self, mint: str, since_ts: int) -> list[tuple[int, float]]:
+        if not self.pool:
+            return []
+        rows = await self.pool.fetch("SELECT ts, price FROM jup_prices WHERE mint=$1 AND ts >= $2 ORDER BY ts",
+                                     mint, since_ts)
+        return [(int(r["ts"]), float(r["price"])) for r in rows]
+
     async def jup_min_since(self, mint: str, since_ts: int) -> float | None:
         if not self.pool:
             return None
