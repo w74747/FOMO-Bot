@@ -223,19 +223,34 @@ class MarketReporter:
         return "تجتاز الفلاتر لكن المسح لم يحللها (لم تظهر في قوائمه أو تجاوزت حد التحليل)"
 
     async def _why_not(self, mint: str, item: dict) -> str:
-        """Why a watched coin was not bought in the last 24 h (from the 1-min Jupiter prices)."""
-        entry, stop = _n(item.get("entry")), _n(item.get("stop"))
-        low = await self.db.jup_min_since(mint, int(time.time() - 86400))
-        if not entry or low is None:
+        """Why a watched coin was not bought in the last 24 h (from the 1-min Jupiter prices).
+        The buy level moves up with every new high, so each price is compared with the level in
+        force at that moment (running high x (1 - usual drop)), not with today's level."""
+        entry, stop, ref = _n(item.get("entry")), _n(item.get("stop")), _n(item.get("ref_high"))
+        prices = await self.db.jup_series(mint, int(time.time() - 86400)) if hasattr(self.db, "jup_series") else []
+        if not entry or not prices:
             return "لم يُشترَ (لا توجد أسعار كافية لمعرفة السبب)"
-        if low > entry:
-            return f"لم يهبط لمستوى الشراء (أدنى سعر {low/entry*100-100:+.0f}% فوق المستوى): صعد دون هبوط كافٍ"
+        ratio = entry / ref if ref else None            # entry = ref_high * ratio
+        stop_ratio = stop / entry if stop else None
+        hi, closest, touched, broke = 0.0, None, False, False
+        for _, px in prices:
+            hi = max(hi, px)
+            lvl = hi * ratio if ratio else entry
+            gap = px / lvl - 1
+            closest = gap if closest is None else min(closest, gap)
+            if px <= lvl:
+                touched = True
+                if stop_ratio and px <= lvl * stop_ratio:
+                    broke = True
+        if not touched:
+            return (f"لم يهبط لمستوى الشراء في وقته (أقرب اقتراب {closest * 100:+.0f}% فوقه): "
+                    "تراجعاته أصغر من هبوطه المعتاد")
         sh = (item.get("shadow") or {}).get("why")
-        if stop and low <= stop:
+        if broke:
             return "هبط تحت الوقف فاعتُبرت الموجة مكسورة (ينتظر قمة جديدة)"
         if sh and sh != "ok":
             return f"وصل لمستوى الشراء لكن اختبار الظل منع الدخول ({sh})"
-        return "وصل لمستوى الشراء لكن لم يتأكد الارتداد 2%"
+        return "وصل لمستوى الشراء لكن لم يتأكد الارتداد 2% (أو ارتد بسرعة فوق المستوى بأكثر من 5%)"
 
     async def _context(self):
         from datetime import timedelta

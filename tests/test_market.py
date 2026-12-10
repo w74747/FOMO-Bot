@@ -72,6 +72,9 @@ class _DB:
     async def jup_min_since(self, mint, since_ts):
         return 0.02                               # WAV never dipped to its entry level (1.0 * 0.01)
 
+    async def jup_series(self, mint, since_ts):
+        return [(since_ts + 60 * k, 0.02) for k in range(10)]   # flat: never dips to the level
+
     async def save_movers(self, day, movers):
         self.movers = movers
 
@@ -98,3 +101,24 @@ async def test_market_reporter_run():
     assert format_opportunities([], {"traded": 0, "pnl": 0, "in_movers": 0, "avg_chg": 0})
     assert format_movers([], {"young": 0, "lt7": 0, "old": 0, "watched": 0, "traded": 0})
     assert time.time()
+
+
+
+async def test_why_not_uses_the_level_in_force_at_the_time():
+    from src.analysis.market import MarketReporter
+
+    class DB:
+        def __init__(self, prices):
+            self.p = prices
+
+        async def jup_series(self, mint, since_ts):
+            return [(since_ts + 60 * k, px) for k, px in enumerate(self.p)]
+    item = {"entry": 0.7, "stop": 0.6, "ref_high": 1.0, "shadow": {"ok": True, "why": ""}}
+    # rose 1.0 -> 1.5 with shallow 10% dips: today's level 0.7*1.5=1.05 is above the old lows,
+    # but the level at each moment was never reached
+    rep = MarketReporter(DB([1.0, 0.9, 1.2, 1.08, 1.5]), None, None, None)
+    assert "تراجعاته أصغر" in await rep._why_not("X", item)
+    rep = MarketReporter(DB([1.0, 0.69, 0.75]), None, None, None)
+    assert "الارتداد" in await rep._why_not("X", item)
+    rep = MarketReporter(DB([1.0, 0.69, 0.4]), None, None, None)
+    assert "الوقف" in await rep._why_not("X", item)

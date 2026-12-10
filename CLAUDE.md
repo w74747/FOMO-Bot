@@ -76,7 +76,14 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   replayed on 1-min jup_prices (why did watched coins like Rings rise without a buy?); market.py
   _why_not compares the 24 h low with TODAY's entry (it moves up with new highs) -> misleading.
   variants.run_variant wave_band=(enter, exit) + band_models: fixed 25% vs a band (Abdullah: "20~26%
-  instead of a fixed cut"), A/B/early/late with the crash filter. One-off replay_v1.
+  instead of a fixed cut"), A/B/early/late with the crash filter. One-off replay_v1/v2.
+  RESULTS 12-10: replay (72 h) matches the bot's real buys on every coin (STANK 3/3, Pois 2/2,
+  Slingoor 2/2, Rings 1/1) -> no monitor bug. Rings rose +97% with pullbacks smaller than its usual
+  30% drop (closest -0.5% above the level in force) -> correctly not bought; the report label
+  was wrong -> _why_not now walks 1-min prices against the running level (jup_series).
+  Bands (111 pools, A / B / before 26-11 / after): fixed 25% +0.73% (+1.47/-0.10/+1.22/+0.19) is
+  best; fixed 24% -0.30, 22% -0.44, 20% -1.34; band 25/23 +0.06, 25/22 +0.11, 25/20 +0.04,
+  26/22 +0.64 -> keep the fixed 25% gate (PINO-type misses are the price of it).
 
 ## State 2026-11-27 .. 12-07 (history)
 - PAPER ONLY until Abdullah decides (his call 2026-11-27): the lower-lows gate was dropped and
