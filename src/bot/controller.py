@@ -689,8 +689,11 @@ class TelegramController:
             loop = asyncio.get_running_loop()
             with ProcessPoolExecutor(max_workers=1) as ex:
                 for m in mints:
-                    t = pools.get(m)
-                    if not t:
+                    t = dict(pools.get(m) or {})
+                    w = watch.get(m) or {}
+                    if w.get("pool"):           # the pool the bot actually trades (shadow uses it)
+                        t.update(pool=w["pool"], liquidity_usd=w.get("liquidity") or t.get("liquidity_usd"))
+                    if not t.get("pool"):
                         continue
                     raw = [tuple(c) for c in await self.db.load_candles(t["pool"], start - 60 * 86400)]
                     prices = await self.db.jup_series(m, start)

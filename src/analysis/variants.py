@@ -19,6 +19,7 @@ Exits
 - hour_cut: at the first hourly close after a dip entry, sell if that hourly candle's body
   does not confirm the bounce (what the hourly back-test would have required).
 """
+from html import escape
 import bisect
 import statistics
 from dataclasses import fields
@@ -453,11 +454,11 @@ def format_filters(res: dict, title: str = "فلاتر الدخول من تحل�
     for r in res["rows"]:
         a = r["all"]
         if not a["n"]:
-            L.append(f"• <b>{r['name']}</b>: لا صفقات")
+            L.append(f"• <b>{escape(r['name'])}</b>: لا صفقات")
             continue
         parts = [r["a"], r["b"], r["early"], r["late"]]
         good = all(x["n"] and x["avg"] > 0 for x in parts)
-        L.append(f"{'✅' if good else '•'} <b>{r['name']}</b>\n"
+        L.append(f"{'✅' if good else '•'} <b>{escape(r['name'])}</b>\n"
                  f"   {a['n']} صفقة · فوز {a['win']:.0f}% · متوسط {a['avg']:+.2f}% · وسيط {a['median']:+.1f}%\n"
                  f"   A {r['a'].get('avg', 0):+.2f}% ({r['a']['n']}) · B {r['b'].get('avg', 0):+.2f}% ({r['b']['n']}) · "
                  f"قبل {r['early'].get('avg', 0):+.2f}% ({r['early']['n']}) · بعد {r['late'].get('avg', 0):+.2f}% ({r['late']['n']})")

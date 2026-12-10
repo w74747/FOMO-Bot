@@ -384,9 +384,9 @@ async def main():
 
     async def replay_once():
         await asyncio.sleep(180)
-        if db.ready and not await state.get_meta("replay_v1"):
+        if db.ready and not await state.get_meta("replay_v2"):
             if await tg.missed_replay_job():
-                await state.set_meta("replay_v1", "done")
+                await state.set_meta("replay_v2", "done")
 
     async def live_auto_once():
         """2026-12-07: Abdullah approved real trading again (with the 48 h crash filter). Same as
