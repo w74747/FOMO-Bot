@@ -143,7 +143,15 @@ def research_tokens(tokens: list[dict], s) -> list[dict]:
             continue
         why = ("low liquidity" if t["liquidity"] < s.MIN_LIQUIDITY_USD else "concentrated holders")
         out.append({**t, "research": why})
-    return sorted(out, key=lambda t: -t["volume_24h"])[: s.RESEARCH_MAX_PER_SCAN]
+    # half the slots for each reason (by volume), so busy concentrated coins don't crowd out the
+    # 30-50k$ ones (12-11: 20 of 20 picks were "concentrated holders")
+    half = max(1, s.RESEARCH_MAX_PER_SCAN // 2)
+    out.sort(key=lambda t: -t["volume_24h"])
+    liq = [t for t in out if t["research"] == "low liquidity"]
+    conc = [t for t in out if t["research"] != "low liquidity"]
+    pick = liq[:half] + conc[:half]
+    rest = liq[half:] + conc[half:]
+    return (pick + rest)[: s.RESEARCH_MAX_PER_SCAN]
 
 
 def merge_token_into_pool(pool: PoolInfo, t: dict) -> PoolInfo:
@@ -412,11 +420,13 @@ class Scanner:
             return 0
         import json
         try:
-            safe = []
+            safe, unsafe = [], 0
             for t in tokens:
                 chk = await self.safety.mint_check(t["mint"])
                 if chk.get("ok", True):
                     safe.append(t)
+                else:
+                    unsafe += 1
             pools = await self.gecko.best_pools([t["mint"] for t in safe])
             reg = json.loads(await self.state.get_meta("research_pools") or "{}")
             n = 0
@@ -436,7 +446,8 @@ class Scanner:
                 n += 1
             await self.state.set_meta("research_pools", json.dumps(reg))
             logger.info(f"research: {n} of {len(tokens)} coins stored "
-                        f"({sum(1 for t in tokens if t['research'] == 'low liquidity')} low liquidity), "
+                        f"({sum(1 for t in tokens if t['research'] == 'low liquidity')} low liquidity picked, "
+                        f"{unsafe} failed the mint check, {len(safe) - n} without a pool), "
                         f"{len(reg)} research pools in total")
             return n
         except Exception as e:

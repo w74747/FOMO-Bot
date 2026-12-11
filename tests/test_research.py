@@ -432,3 +432,19 @@ def test_research_tokens_only_liquidity_or_concentration_rejects():
             {**base, "mint": "SUS", "symbol": "SUS", "top_holders_pct": 0.8, "is_sus": True}]
     out = {t["mint"]: t["research"] for t in research_tokens(toks, s)}
     assert out == {"LIQ": "low liquidity", "CONC": "concentrated holders"}
+
+
+def test_research_tokens_split_the_slots_between_the_two_reasons():
+    from src.analysis.scanner import research_tokens
+    base = {"name": "", "price": 1, "liquidity": 3e5, "fdv": 2e6, "age_days": 40, "volume_24h": 5e5,
+            "holders": 3000, "organic_score": 50, "top_holders_pct": 0.8, "mint_disabled": True,
+            "freeze_disabled": True, "is_sus": False}
+    s = settings.model_copy(update={"MIN_LIQUIDITY_USD": 50_000, "PAPER_ONLY_MIN_LIQUIDITY_USD": 0,
+                                    "MIN_VOLUME_24H_USD": 50_000, "MIN_ORGANIC_SCORE": 0,
+                                    "RESEARCH_COLLECT": True, "RESEARCH_MIN_LIQUIDITY_USD": 30_000,
+                                    "RESEARCH_MAX_PER_SCAN": 4})
+    toks = [{**base, "mint": f"C{i}", "symbol": f"C{i}", "volume_24h": 9e6 - i} for i in range(6)]
+    toks += [{**base, "mint": f"L{i}", "symbol": f"L{i}", "liquidity": 40_000, "top_holders_pct": 0.2}
+             for i in range(3)]
+    out = [t["research"] for t in research_tokens(toks, s)]
+    assert out.count("low liquidity") == 2 and len(out) == 4
