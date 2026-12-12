@@ -40,6 +40,7 @@ class Monitor:
             self.brokers["live"] = live_broker    # real money, only when /live on
         self._err_at: dict[str, float] = {}
         self._liq_alarm: dict[str, tuple[float, int]] = {}
+        self._crash_noted: dict[str, float] = {}
         self._liq_unstable_at: dict[str, float] = {}   # mint -> last time a big drop was seen
         self.s = settings
         self.params = StrategyParams.from_settings(settings)
@@ -171,9 +172,10 @@ class Monitor:
         if status == "waiting" and price <= item["entry"] and shadow_ok and not stale_level(item, price):
             item.update(status="armed", local_min=price)
             changed = True
-            await self._notify_item(item, 
-                f"🎯 <b>{sym}</b> دخلت منطقة الشراء عند {fmt_price(price)} "
-                f"(هبوط {1 - price / item['ref_high']:.0%} من القمة). بانتظار تأكيد الارتداد…")
+            if not self._crashed_48h(item, price):   # crashed coins re-arm silently (no message spam)
+                await self._notify_item(item,
+                    f"🎯 <b>{sym}</b> دخلت منطقة الشراء عند {fmt_price(price)} "
+                    f"(هبوط {1 - price / item['ref_high']:.0%} من القمة). بانتظار تأكيد الارتداد…")
         elif status == "armed":
             if price < (item.get("local_min") or price):
                 item["local_min"] = price
@@ -199,8 +201,11 @@ class Monitor:
                     # same rule as the back-test (max_drop_48h): falling coin, not a wave
                     item.update(status="waiting", local_min=None)
                     changed = True
-                    await self._notify_item(item, f"⛔ <b>{sym}</b>: لا شراء — السعر أقل بأكثر من "
-                                                  f"{self.s.MAX_DROP_48H:.0%} من سعرها قبل 48 ساعة (عملة تنهار).")
+                    if time.time() - self._crash_noted.get(mint, 0) > 6 * 3600:   # once per 6 h per coin
+                        self._crash_noted[mint] = time.time()
+                        await self._notify_item(item, f"⛔ <b>{sym}</b>: لا شراء — السعر أقل بأكثر من "
+                                                      f"{self.s.MAX_DROP_48H:.0%} من سعرها قبل 48 ساعة "
+                                                      "(عملة تنهار). لن أكرر هذا التنبيه لمدة 6 ساعات.")
                 elif time.time() - self._liq_unstable_at.get(mint, 0) < self.s.LIQUIDITY_ENTRY_BLOCK_MIN * 60:
                     logger.info(f"entry on {item.get('symbol')} skipped: liquidity was unstable recently")
                 else:
