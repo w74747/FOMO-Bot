@@ -112,6 +112,7 @@ async def test_sniper_buys_safe_launch_and_trails():
     async def notify(t):
         msgs.append(t)
     sn = LaunchSniper(db, jup, _State(), settings, notify)
+    jup.price = 0.01                 # Price V3 agrees with the list price
     assert await sn.scan() == ["GOOD"] and db.opened == ["G"]
     entry = (await sn.positions())["G"]["entry"]
     jup.price = entry * 2            # +100%: peak rises (after two polls), trailing stop follows
@@ -132,6 +133,7 @@ async def test_sniper_loss_without_rise_is_a_stop_loss():
     good = rec("G", "GOOD", 300, age_h=5 - now_h, holders_chg=50)
     db, jup = _SnipeDB(), _SnipeJup([good])
     sn = LaunchSniper(db, jup, _State(), settings)
+    jup.price = 0.01
     await sn.scan()
     entry = (await sn.positions())["G"]["entry"]
     jup.price = entry * 0.75
@@ -153,6 +155,7 @@ async def test_sniper_ignores_a_single_spike_tick():
     good = rec("G", "GOOD", 300, age_h=5 - now_h, holders_chg=50)
     db, jup = _SnipeDB(), _SnipeJup([good])
     sn = LaunchSniper(db, jup, _State(), settings)
+    jup.price = 0.01
     await sn.scan()
     entry = (await sn.positions())["G"]["entry"]
     jup.price = entry * 1.05
@@ -162,3 +165,19 @@ async def test_sniper_ignores_a_single_spike_tick():
     jup.price = entry * 1.0          # back to normal: no "trailing" sale from a fake peak
     assert await sn.manage() == 0 and await sn.manage() == 0
     assert (await sn.positions())["G"]["peak"] < entry * 1.1 and not db.closed
+
+
+async def test_sniper_skips_when_price_v3_disagrees_with_the_list():
+    import time
+    from src.analysis.launches import LaunchSniper
+    now_h = (time.time() - NOW) / 3600
+    good = rec("G", "GOOD", 300, age_h=5 - now_h, holders_chg=50)     # list price 0.01
+    db, jup = _SnipeDB(), _SnipeJup([good])
+    sn = LaunchSniper(db, jup, _State(), settings)
+    jup.price = 0.01 * 3e-5          # Fatcoin 12-13: real price far below the list record
+    assert await sn.scan() == [] and not db.opened
+    jup.price = None                 # no Price V3 price -> no buy
+    assert await sn.scan() == [] and not db.opened
+    jup.price = 0.0105
+    assert await sn.scan() == ["GOOD"]
+    assert abs((await sn.positions())["G"]["entry"] / (0.0105 * (1 + settings.SNIPE_SLIP)) - 1) < 1e-9

@@ -111,6 +111,9 @@ class LaunchTracker:
 
 
 # ---------------------------------------------------------------- paper sniping (research)
+SNIPE_PRICE_TOL = 0.25
+
+
 class LaunchSniper:
     """Paper-only sniping of new launches (2026-11-30, Abdullah). Every SNIPE_SCAN_SEC it looks at
     Jupiter's 5-minute trending/traded lists for coins < 1 day old that pass the safety checks
@@ -162,15 +165,30 @@ class LaunchSniper:
                 records += await self.jupiter.top_tokens_raw(cat, "5m", 100)
             except Exception as e:
                 logger.warning(f"snipe {cat}: {e}")
-        bought = []
+        bought, cands = [], []
         for t in records:
             m = extract(t, now)
             if not m or m["mint"] in pos or m["mint"] in done or not m["price"]:
                 continue
             m["record"] = t
-            if not self.candidate(m):
+            if self.candidate(m) and m["mint"] not in {c["mint"] for c in cands}:
+                cands.append(m)
+        # the list record's price can be absurd (Fatcoin 12-13: list price 1.267 and "liquidity"
+        # 216M$, real Price V3 price 3.7e-05 -> a fake -100% trade). Buy only at a Price V3 price
+        # that agrees with the record within SNIPE_PRICE_TOL.
+        px = {}
+        if cands:
+            try:
+                px = await self.jupiter.prices([c["mint"] for c in cands], high=False)
+            except Exception as e:
+                logger.warning(f"snipe prices: {e}")
+                return []
+        for m in cands:
+            live = (px.get(m["mint"]) or {}).get("price")
+            if not live or abs(live / m["price"] - 1) > SNIPE_PRICE_TOL:
+                logger.info(f"snipe skip {m['symbol']}: list price {m['price']:.4g} vs Price V3 {live or 0:.4g}")
                 continue
-            entry = m["price"] * (1 + self.s.SNIPE_SLIP)
+            entry = live * (1 + self.s.SNIPE_SLIP)
             pos[m["mint"]] = {"symbol": m["symbol"], "entry": entry, "peak": entry, "opened": now,
                               "last_seen": now, "stop": entry * (1 - self.s.SNIPE_STOP),
                               "info": {k: m.get(k) for k in ("age_days", "mcap", "liquidity", "volume_24h",
