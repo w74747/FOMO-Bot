@@ -93,6 +93,14 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   "all") keeps the usual studies on tradeable coins. Test after ~2 weeks (~12-24) on the 5-min model.
   Gecko: ~+10-15k calls/month.
 
+- LAUNCH BACK-TEST (launchtest_v1, 2026-12-14 20:09 UTC; Abdullah asked for a way to double the
+  balance): src/analysis/launchtest.py on 152 recorded launches (14 days, 5-min Jupiter prices,
+  entry at first sight). EVERY rule set negative in A, B, early and late: at 3% cost/side best
+  -12.5%/trade (safety + age >= 6 h, stop/trail 15%), current sniper exits -19%/trade, all launches
+  win rate ~22-28%, only ~3% of trades doubled; at 6% cost -18..-25%. The paper sniper's +11.47$
+  (8 trades) was luck. Conclusion given to Abdullah: no evidence-based way to double; do not snipe
+  live. Live so far since 12-07: 17 trades +1.00$; old live 19 trades -19.37$.
+
 ## State 2026-11-27 .. 12-07 (history)
 - PAPER ONLY until Abdullah decides (his call 2026-11-27): the lower-lows gate was dropped and
   the bot runs paper only for 3 days (to 2026-11-30) to watch the results. One-off
