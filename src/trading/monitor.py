@@ -288,6 +288,11 @@ class Monitor:
                 continue                      # low-liquidity experiment: never real money
             if name == "live":
                 why = await self.state.health_block(self.s)
+                low = item.get("local_min")
+                chase = getattr(self.s, "LIVE_MAX_CHASE_PCT", 0)
+                if not why and chase and low and price > low * (1 + chase / 100):
+                    why = (f"السعر ارتد بسرعة {(price / low - 1) * 100:.1f}% فوق القاع (الحد {chase:.1f}%): "
+                           "الشراء الحقيقي هنا أغلى مما يفترضه الاختبار")
                 if why:
                     blocked[name] = why
                     continue

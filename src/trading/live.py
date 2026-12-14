@@ -41,7 +41,7 @@ class LiveBroker:
 
     # ------------------------------------------------------------ swap primitive
     async def swap(self, input_mint: str, output_mint: str, amount: int, slippage_bps: int,
-                   check_impact: bool = True) -> dict:
+                   check_impact: bool = True, max_impact_pct: float | None = None) -> dict:
         """One Jupiter swap. Returns {"signature", "in", "out", "sol_delta"} where sol_delta is the
         real change of the wallet's SOL balance in lamports (negative when SOL was spent)."""
         order = await self.http.get_json(f"{JUP_SWAP}/order", params={
@@ -55,7 +55,8 @@ class LiveBroker:
             logger.info(f"quote {input_mint[:6]}->{output_mint[:6]} impact={float(impact):.2f}%")
         # Entries are refused on a bad quote. Exits are never blocked by this estimate (it proved
         # noisy: -11.6% on a $10 sell that filled fine seconds later); slippageBps still caps them.
-        if check_impact and isinstance(impact, (int, float)) and abs(float(impact)) > slippage_bps / 100:
+        limit = max_impact_pct if max_impact_pct is not None else slippage_bps / 100
+        if check_impact and isinstance(impact, (int, float)) and abs(float(impact)) > limit:
             raise SwapFailed(f"price impact {float(impact):.2f}% above limit")
 
         signed = sign_versioned(order["transaction"], self.wallet.kp)
@@ -88,7 +89,8 @@ class LiveBroker:
 
         existing = {a["pubkey"] for a in await self.wallet.token_accounts(item["mint"])}
         try:
-            r = await self.swap(SOL_MINT, item["mint"], lamports, self.s.MAX_SLIPPAGE_BPS)
+            r = await self.swap(SOL_MINT, item["mint"], lamports, self.s.MAX_SLIPPAGE_BPS,
+                                max_impact_pct=getattr(self.s, "LIVE_MAX_BUY_IMPACT_PCT", None))
         except (SwapFailed, HttpError) as e:
             raise RiskBlocked(f"فشل الشراء الحقيقي: {e}") from e
         accounts = await self.wallet.token_accounts(item["mint"])

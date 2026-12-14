@@ -101,6 +101,13 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   (8 trades) was luck. Conclusion given to Abdullah: no evidence-based way to double; do not snipe
   live. Live so far since 12-07: 17 trades +1.00$; old live 19 trades -19.37$.
 
+- LIVE EXECUTION CAPS (2026-12-15, Abdullah: "take the wheel, do the most you can"): live buys
+  skipped when Jupiter's quote costs > LIVE_MAX_BUY_IMPACT_PCT 1% (was the 3% slippage cap; STANK
+  quoted 1.3-3.4%) or the price is > LIVE_MAX_CHASE_PCT 3.5% above the bounce low (back-test fills at
+  ~2.7%; live averaged 2.7-2.8%, fast bounces 4-5%). Paper unchanged (measures what the caps skip).
+  Plan given: cut execution cost first; size back to 20$ only after ~10 live trades with a live-vs-
+  paper gap < 1%/trade; research coins 12-24; flow/smart re-test with 3 weeks of data.
+
 ## State 2026-11-27 .. 12-07 (history)
 - PAPER ONLY until Abdullah decides (his call 2026-11-27): the lower-lows gate was dropped and
   the bot runs paper only for 3 days (to 2026-11-30) to watch the results. One-off

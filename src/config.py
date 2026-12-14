@@ -48,6 +48,11 @@ class Settings(BaseSettings):
     MAX_OPEN_POSITIONS: int = 5
     DAILY_LOSS_LIMIT_USD: float = 50.0
     MAX_SLIPPAGE_BPS: int = 300
+    # live execution cost control (12-15): the live edge is ~1-2%/trade and live costs were 2-4%.
+    # Real buys are skipped when Jupiter's quote costs > 1% (thin/fee-heavy route) or when the
+    # price is already > 3.5% above the bounce low (fast bounce; the back-test fills at ~2.7%).
+    LIVE_MAX_BUY_IMPACT_PCT: float = 1.0
+    LIVE_MAX_CHASE_PCT: float = 3.5
     PAPER_START_BALANCE_USD: float = 1000.0
     PAPER_NOTIFY: bool = False              # paper trade messages while live is on (False = silent)
     STOP_COOLDOWN_HOURS: float = 12.0
