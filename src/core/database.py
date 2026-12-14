@@ -400,6 +400,21 @@ class Database:
         except Exception as e:
             logger.error(f"save_launches failed: {e}")
 
+    async def launches_all(self) -> list[dict]:
+        if not self.pool:
+            return []
+        rows = await self.pool.fetch("SELECT * FROM launches ORDER BY first_seen")
+        out = []
+        for r in rows:
+            d = dict(r)
+            if isinstance(d.get("data"), str):
+                try:
+                    d["data"] = json.loads(d["data"])
+                except Exception:
+                    d["data"] = {}
+            out.append(d)
+        return out
+
     async def launches_between(self, a: int, b: int) -> list[dict]:
         if not self.pool:
             return []

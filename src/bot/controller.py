@@ -670,6 +670,30 @@ class TelegramController:
         await self._reply(update, "⏳ أختبر إشارات الدخول (التدفق، المحافظ الذكية، الملاك، السوق)… (دقائق)")
         self._spawn(self.signals_job())
 
+    async def launch_test_job(self) -> str | None:
+        """2026-12-15: back-test sniping on the recorded launches (entry at first sight, exits on the
+        5-min Jupiter prices), costs 3% and 6% per side."""
+        from src.analysis.launchtest import format_launch_study, launch_study
+        try:
+            launches = await self.db.launches_all()
+            prices = {}
+            for L in launches:
+                prices[L["mint"]] = await self.db.jup_series(L["mint"], int(L["first_seen"]) - 60)
+            loop = asyncio.get_running_loop()
+            texts = []
+            with ProcessPoolExecutor(max_workers=1) as ex:
+                for cost in (0.03, 0.06):
+                    res = await loop.run_in_executor(ex, launch_study, launches, prices, cost)
+                    texts.append(format_launch_study(res))
+            for t in texts:
+                logger.info("LAUNCHTEST\n" + t)
+                await self.send(t)
+            return texts[0]
+        except Exception as e:
+            logger.exception("launch test failed")
+            await self.send(f"❌ فشل التحليل: {escape(str(e))[:300]}")
+            return None
+
     async def missed_replay_job(self, hours: int = 72) -> str | None:
         """2026-12-10: replay the monitor on 1-min Jupiter prices for the watched coins (why did
         Rings rise without a buy?) + fixed wave threshold vs a band (enter 25%, leave below X)."""
