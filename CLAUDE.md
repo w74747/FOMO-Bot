@@ -108,6 +108,15 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   Plan given: cut execution cost first; size back to 20$ only after ~10 live trades with a live-vs-
   paper gap < 1%/trade; research coins 12-24; flow/smart re-test with 3 weeks of data.
 
+- 12-16 STATUS: live since 12-07 = 18 closed +4.36$ (LOOKSMAX 12-15 live +3.36$ on 10$ vs paper
+  +5.85$ on 20$ -> live better than scaled paper); LEAN live open. Caps so far: blocked LOOKSMAX
+  18:07 (paper -4.13) and DREGG (paper +3.08). Sniper paper keeps losing (BITCAT -13%, ODALL -27%).
+  signals_v2 (110 pools, 268 trades, crash filter now in the baseline): current +1.44%/trade
+  (A +0.40 / B +2.54 / before 27-11 +1.84 / after +1.07) = first time positive in all four splits.
+  Flow "net buy > 0 in the 15 min before entry": +2.45% (15 tr: A +3.23 / B +1.77) vs same trades
+  -2.78% -> promising, too few (only ~34 covered trades); 60-min flow, smart-wallet buys, holders,
+  market >= 0 and lower-low do not help. Re-test flow-15m with the research coins on 12-24.
+
 ## State 2026-11-27 .. 12-07 (history)
 - PAPER ONLY until Abdullah decides (his call 2026-11-27): the lower-lows gate was dropped and
   the bot runs paper only for 3 days (to 2026-11-30) to watch the results. One-off
