@@ -294,9 +294,10 @@ async def main():
     async def signals_once():
         # the 2026-12-07 review (scheduled check-in): run once after this deploy
         await asyncio.sleep(240)
-        if db.ready and not await state.get_meta("signals_v1") and tg._guard("factors"):
+        # v2 (12-16): re-run with ~3 weeks of order-flow / smart-wallet / holder data
+        if db.ready and not await state.get_meta("signals_v2") and tg._guard("factors"):
             if await tg.signals_job():
-                await state.set_meta("signals_v1", "done")
+                await state.set_meta("signals_v2", "done")
 
     async def rise_once():
         await asyncio.sleep(300)
