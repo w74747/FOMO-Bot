@@ -249,7 +249,7 @@ async def test_monitor_runs_paper_and_live_side_by_side(live):
     assert await state.get_position(MINT, "paper") and await state.get_position(MINT, "live")
     assert any("حقيقي" in m for m in msgs)
     buys = [m for m in msgs if "شراء" in m and "🟢" in m]
-    assert buys and all("حقيقي" in m for m in buys[-1:]) and not any("ورقي" in m for m in msgs[-3:])
+    assert buys and all("حقيقي" in m for m in buys[-1:]) and not any("📝 ورقي" in m for m in msgs[-3:])
     n_before = len(msgs)
 
     # a failing live sell keeps the position and warns once; paper still exits

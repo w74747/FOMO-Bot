@@ -8,6 +8,7 @@ from typing import Awaitable, Callable
 
 from loguru import logger
 
+from src.trading import equity as eqm
 from src.trading.broker import RiskBlocked
 from src.trading.strategy import StrategyParams, levels, load_params, trailing_stop
 
@@ -46,6 +47,7 @@ class Monitor:
         self.params = StrategyParams.from_settings(settings)
         self.notify = notify
         self.last_tick = 0.0
+        self._eq_at = 0.0
 
     async def run(self):
         """Two speeds: every FAST_POLL_SEC for open positions and armed coins (where seconds
@@ -97,6 +99,29 @@ class Monitor:
                 logger.warning(f"no Jupiter price for watchlist coin {item.get('symbol')} ({mint})")
         if full:
             self.last_tick = time.time()
+            if "live" in self.brokers and time.time() - self._eq_at >= 3600:
+                self._eq_at = time.time()
+                try:
+                    eq = await self.live_equity(prices)
+                    if eq:
+                        await eqm.record(self.state, eq["total"])
+                except Exception as e:
+                    logger.warning(f"equity snapshot failed: {e}")
+
+    async def live_equity(self, prices: dict | None = None) -> dict | None:
+        return await eqm.live_equity(self.state, self.brokers.get("live"), self.jupiter, prices)
+
+    async def _balance_line(self, book: str) -> str:
+        """Total balance after an open/close (real wallet for live, paper balance for paper)."""
+        try:
+            if book == "live":
+                eq = await self.live_equity()
+                return eqm.line(eq) if eq else ""
+            bal = await self.state.get_balance(self.s.PAPER_START_BALANCE_USD)
+            return f"💼 الرصيد الورقي: {bal:,.2f}$"
+        except Exception as e:
+            logger.warning(f"balance line failed: {e}")
+            return ""
 
     def _liquidity_collapsed(self, key: str, liq: float | None, base: float | None) -> bool:
         """True only when liquidity stays below the threshold for several readings over
@@ -325,12 +350,14 @@ class Monitor:
                 logger.info(f"[paper] buy {sym} {pos['cost_usd']:.2f}$ @ {pos['entry_price']}")
                 continue
             mode = "📝 ورقي" if pos.get("mode") == "paper" else "💰 <b>حقيقي</b>"
+            bal = await self._balance_line("paper" if pos.get("mode") == "paper" else "live")
             await self.notify(
                 f"🟢 <b>شراء {sym}</b> ({mode})\n"
                 f"المبلغ: {pos['cost_usd']:.2f}$ · السعر: {fmt_price(pos['entry_price'])}\n"
                 f"الهدف 1 (بيع النصف): {fmt_price(pos['tp1'])} · بعده وقف متحرك {pos.get('trail_pct', 0.08):.0%} "
                 f"يُشدَّد إلى النصف فوق {fmt_price(pos['tp2'])}\n"
-                f"الوقف: {fmt_price(pos['stop'])} · وقف زمني بعد {item.get('time_stop_hours', 24):.0f} ساعة")
+                f"الوقف: {fmt_price(pos['stop'])} · وقف زمني بعد {item.get('time_stop_hours', 24):.0f} ساعة"
+                + (f"\n{bal}" if bal else ""))
         if "live" in blocked and not item.get("paper_only") and await self.brokers["live"].enabled():
             await self.notify(f"ℹ️ الصفقة الحقيقية على <b>{sym}</b> لم تُفتح: {escape(blocked['live'])}")
 
@@ -454,7 +481,8 @@ class Monitor:
             if "🚫" in msg and not pos.get("paper_only"):   # strike bans also block live entries
                 await self.notify(f"🚫 <b>{sym}</b>: " + msg.split("🚫", 1)[1].strip())
         else:
-            await self.notify(msg)
+            bal = await self._balance_line(broker.book)
+            await self.notify(msg + (f"\n{bal}" if bal else ""))
         return pos, pnl, closed
 
     async def _quiet(self, book: str) -> bool:

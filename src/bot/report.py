@@ -124,7 +124,32 @@ def _paper_progress(day: dict, tot: dict, dd: float, manual: int) -> list[str]:
     return lines
 
 
-async def build_report(db, state, settings, hours: float = 24) -> str:
+async def _equity_lines(state, equity, hours: float) -> list[str]:
+    """Real total balance now and its change vs the hourly snapshot ~`hours` ago."""
+    if equity is None:
+        return []
+    from src.trading import equity as eqm
+    try:
+        eq = await equity()
+    except Exception as e:
+        return [f"💰 الرصيد الإجمالي الحقيقي: تعذّرت قراءته ({escape(str(e))[:80]})"]
+    if not eq:
+        return []
+    await eqm.record(state, eq["total"], min_gap_sec=600)
+    out = [f"💰 <b>الرصيد الإجمالي الحقيقي: {eq['total']:.2f}$</b> "
+           f"({eq['sol']:.3f} SOL × {eq['sol_usd']:.2f}$ + عملات مفتوحة {eq['tokens_usd']:.2f}$)"]
+    ch = await eqm.change(state, eq["total"], hours)
+    if ch:
+        arrow = "🟢" if ch["usd"] >= 0 else "🔴"
+        out.append(f"{arrow} التغير خلال {hours:.0f} ساعة: {ch['usd']:+.2f}$ ({ch['pct']:+.2f}%) "
+                   f"من {ch['old']:.2f}$ <i>(بالدولار، يتأثر بسعر SOL وبأي إيداع أو سحب)</i>")
+    else:
+        out.append(f"<i>لا توجد لقطة للرصيد قبل {hours:.0f} ساعة بعد (بدأ التسجيل 18-12).</i>")
+    out.append("")
+    return out
+
+
+async def build_report(db, state, settings, hours: float = 24, equity=None) -> str:
     def main_tier(rows):
         return [r for r in rows if r.get("tier") != "low_liq"]
     raw_day = strategy_closes(await db.closed_positions(since_hours=hours))
@@ -146,6 +171,7 @@ async def build_report(db, state, settings, hours: float = 24) -> str:
     dd = _max_drawdown_pct([r["pnl_usd"] or 0.0 for r in all_rows], settings.PAPER_START_BALANCE_USD)
 
     lines = [f"📈 <b>التقرير اليومي</b> — آخر {hours:.0f} ساعة"]
+    lines += await _equity_lines(state, equity, hours)
     if live_rows:
         lines += _comparison(day_rows, every, hours)
         lines.append("")

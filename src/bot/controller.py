@@ -416,7 +416,8 @@ class TelegramController:
 
     # ------------------------------------------------------------ research commands
     async def cmd_report(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
-        await self._reply(update, await build_report(self.db, self.state, self.s))
+        await self._reply(update, await build_report(self.db, self.state, self.s,
+                                                          equity=self.monitor.live_equity if self.live else None))
 
     def _guard(self, name: str) -> bool:
         if name in self._busy:
