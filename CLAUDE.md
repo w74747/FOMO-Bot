@@ -117,6 +117,12 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   -2.78% -> promising, too few (only ~34 covered trades); 60-min flow, smart-wallet buys, holders,
   market >= 0 and lower-low do not help. Re-test flow-15m with the research coins on 12-24.
 
+- 12-18 (Abdullah asked): src/trading/equity.py: total real balance (wallet SOL x SOL price + open live
+  positions at Jupiter prices) shown on every live buy/sell message (paper messages show the paper
+  balance); hourly snapshots in Redis meta "equity_hist" (8 days); daily report and /report show the total
+  and the change vs ~24 h ago ($ and %; includes SOL price moves and any deposit/withdrawal). Commit 593d59d.
+  Live since 12-07: 20 closed +4.95$ (LEAN -1.13, DREGG +1.72 vs paper +4.26 on 20$). Health ~+10.7%.
+
 ## State 2026-11-27 .. 12-07 (history)
 - PAPER ONLY until Abdullah decides (his call 2026-11-27): the lower-lows gate was dropped and
   the bot runs paper only for 3 days (to 2026-11-30) to watch the results. One-off
