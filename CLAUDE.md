@@ -122,6 +122,10 @@ Always reply to him in Arabic unless he writes in English. Telegram texts are Ar
   balance); hourly snapshots in Redis meta "equity_hist" (8 days); daily report and /report show the total
   and the change vs ~24 h ago ($ and %; includes SOL price moves and any deposit/withdrawal). Commit 593d59d.
   Live since 12-07: 20 closed +4.95$ (LEAN -1.13, DREGG +1.72 vs paper +4.26 on 20$). Health ~+10.7%.
+  Same night (Abdullah "نعم قم بذلك"): paper sniper STOPPED (SNIPE_PAPER=False; launches report no longer
+  shows it); one-off fatcoin_del_v1 deletes the fake Fatcoin -100% row from snipe_trades; live positions now
+  record fees_usd (paid above the signal price: network + priority fees, slippage, impact; rent excluded;
+  unclamped) and volume_usd -> closed_positions columns; daily report shows real fees 24 h / since 12-18.
 
 ## State 2026-11-27 .. 12-07 (history)
 - PAPER ONLY until Abdullah decides (his call 2026-11-27): the lower-lows gate was dropped and

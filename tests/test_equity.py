@@ -61,3 +61,13 @@ async def test_report_shows_total_and_change(monkeypatch):
     lines = await report._equity_lines(st, eq, 24)
     txt = "\n".join(lines)
     assert "190.00$" in txt and "-10.00$" in txt and "-5.00%" in txt
+
+
+def test_fees_lines():
+    from src.bot.report import _fees_lines
+    assert "لا صفقات" in _fees_lines([], [{"mode": "live"}], 24)[0]
+    rows = [{"mode": "live", "fees_usd": 0.3, "volume_usd": 20.0},
+            {"mode": "live", "fees_usd": 0.1, "volume_usd": 20.0},
+            {"mode": "live"}]                                   # before 12-18: no data
+    txt = "\n".join(_fees_lines(rows[:1], rows, 24))
+    assert "0.30$ على 1 صفقة" in txt and "0.40$ على 2 صفقة = 1.00%" in txt

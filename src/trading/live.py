@@ -127,6 +127,10 @@ class LiveBroker:
             "realized_usd": 0.0, "realized_sol": 0.0, "expected_pct": item.get("bt_avg"),
             "mode": self.mode, "buy_sig": r["signature"], "rent_sol": rent / LAMPORTS,
             "paper_ref_price": price,
+            # execution cost = what we paid above the signal price (network + priority fees,
+            # slippage, price impact); token-account rent is excluded (it comes back on close)
+            "fees_usd": cost_usd - rent / LAMPORTS * self.sol_usd - tokens / 10 ** decimals * price,
+            "volume_usd": cost_usd,
         }
         await self.state.save_position(item["mint"], pos, self.book)
         await self.db.log_trade(pos["mint"], pos["symbol"], "BUY", tokens, fill, cost_usd, None, "entry", self.mode)
@@ -148,12 +152,16 @@ class LiveBroker:
         slippage = self.s.LIVE_EXIT_SLIPPAGE_BPS if urgent else self.s.MAX_SLIPPAGE_BPS
         r = await self.swap(mint, SOL_MINT, amount, slippage, check_impact=False)
         proceeds_sol = r["sol_delta"] / LAMPORTS
+        swap_usd = proceeds_sol * self.sol_usd
         closed = full
         if closed:
             before = await self.wallet.sol_balance()
             n = await self.wallet.close_empty_token_accounts(mint)
             if n:
                 proceeds_sol += (await self.wallet.sol_balance() - before) / LAMPORTS  # rent back
+        ideal = amount / 10 ** pos["decimals"] * price
+        pos["fees_usd"] = (pos.get("fees_usd") or 0.0) + (ideal - swap_usd)   # unclamped: moves during the swap average out
+        pos["volume_usd"] = (pos.get("volume_usd") or 0.0) + swap_usd
         share = amount / pos["qty"] if not closed else pos["remaining_qty"] / pos["qty"]
         basis_usd = pos["cost_usd"] * share
         proceeds_usd = proceeds_sol * self.sol_usd

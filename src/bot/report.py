@@ -91,6 +91,28 @@ def _comparison(day_rows: list[dict], every: list[dict], hours: float) -> list[s
         if ext:
             parts.append(f"البيع تحت الوقف بـ {abs(statistics.mean(ext)):.1f}%")
         out.append("⏱ سرعة التنفيذ (الحقيقي): " + " · ".join(parts))
+    out += _fees_lines(day_rows, live_all, hours)
+    return out
+
+
+def _fees_lines(day_rows: list[dict], live_all: list[dict], hours: float) -> list[str]:
+    """Real execution cost (network fees + slippage + price impact vs the signal price),
+    recorded on live trades since 2026-12-18."""
+    def agg(rows):
+        rows = [r for r in rows if (r.get("mode") or "paper") == "live" and r.get("fees_usd") is not None]
+        fees = sum(r["fees_usd"] for r in rows)
+        vol = sum(r.get("volume_usd") or 0.0 for r in rows)
+        return len(rows), fees, vol
+    n_all, f_all, v_all = agg(live_all)
+    if not n_all:
+        return ["💸 الرسوم الحقيقية: تُسجَّل من 18-12 (لا صفقات مغلقة بعد)"]
+    n_day, f_day, v_day = agg(day_rows)
+    def fmt(n, f, v):
+        pct = f" = {f / v * 100:.2f}% من حجم التداول" if v else ""
+        return f"{f:.2f}$ على {n} صفقة{pct}"
+    out = [f"💸 الرسوم الحقيقية (شبكة + انزلاق + أثر السعر): آخر {hours:.0f} ساعة "
+           + (fmt(n_day, f_day, v_day) if n_day else "لا شيء")]
+    out.append(f"   الإجمالي منذ 18-12: {fmt(n_all, f_all, v_all)} · متوسط {f_all / n_all:.2f}$ للصفقة")
     return out
 
 

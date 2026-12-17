@@ -150,7 +150,7 @@ class Settings(BaseSettings):
     LAUNCH_PRICE_EVERY_MIN: float = 5.0
     LAUNCH_TRACK_DAYS: float = 3.0
     # Paper-only sniping of new launches (research, separate table snipe_trades)
-    SNIPE_PAPER: bool = True
+    SNIPE_PAPER: bool = False          # stopped 2026-12-18 (Abdullah OK): launch back-test negative everywhere
     SNIPE_SCAN_SEC: float = 120.0
     SNIPE_POLL_SEC: float = 10.0
     SNIPE_MAX_OPEN: int = 5

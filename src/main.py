@@ -167,6 +167,15 @@ async def main():
             if await tg.cooldown_job():
                 await state.set_meta("cool_v1", "done")
 
+    async def fatcoin_once():
+        """Abdullah OK 2026-12-18: delete the fake Fatcoin -100% paper snipe (bad price)."""
+        await asyncio.sleep(90)
+        if db.ready and not await state.get_meta("fatcoin_del_v1"):
+            rows = await db.delete_fake_snipes("Fatcoin")
+            logger.info(f"fatcoin cleanup: deleted {rows}")
+            await state.set_meta("fatcoin_del_v1", "done")
+            await tg.send(f"🧹 حُذفت صفقة القنّاص الوهمية Fatcoin ({len(rows)} سجل). القنّاص الورقي متوقف الآن.")
+
     async def gate_once():
         await asyncio.sleep(180)
         if db.ready and not await state.get_meta("gate_v1") and tg._guard("whatif"):
@@ -263,7 +272,7 @@ async def main():
                     movers, opps = await market.run()
                     await tg.send(movers)
                     await tg.send(opps)
-                    await tg.send(await launches.report(sniper))
+                    await tg.send(await launches.report(sniper if settings.SNIPE_PAPER else None))
             except Exception as e:
                 logger.exception(f"market report failed: {e}")
 
@@ -515,6 +524,7 @@ async def main():
         asyncio.create_task(diagnose_once(), name="diagnose-once"),
         asyncio.create_task(missed_once(), name="missed-once"),
         asyncio.create_task(cooldown_once(), name="cooldown-once"),
+        asyncio.create_task(fatcoin_once(), name="fatcoin-once"),
         asyncio.create_task(gate_once(), name="gate-once"),
         asyncio.create_task(check_1127_once(), name="check-1127"),
         asyncio.create_task(paper_only_once(), name="paper-only-1127"),

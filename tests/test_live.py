@@ -161,6 +161,9 @@ async def test_live_round_trip_accounts_fees_and_reclaims_rent(live):
     # entry price excludes refundable rent: (0.1 SOL + fee) * 100$ / tokens
     tokens_ui = pos["qty"] / 1e6
     assert abs(pos["entry_price"] - (0.1 + FEE / 1e9) * 100 / tokens_ui) < 1e-12
+    # execution cost vs the signal price, rent excluded
+    assert abs(pos["fees_usd"] - (pos["cost_usd"] - RENT / 1e9 * 100 - tokens_ui * 0.002)) < 1e-9
+    assert pos["volume_usd"] == pos["cost_usd"]
     p2, pnl1, closed = await b.sell(MINT, 0.5, 0.0, "الهدف 1")
     assert not closed and chain.tokens == pos["qty"] - pos["qty"] // 2
     assert chain.order["slippageBps"] == str(settings.MAX_SLIPPAGE_BPS)
@@ -172,6 +175,7 @@ async def test_live_round_trip_accounts_fees_and_reclaims_rent(live):
     assert abs(p3["realized_sol"] + total_cost) < 2e-9          # books match the wallet exactly
     assert await state.get_position(MINT, "live") is None
     assert len(b.db.trades) == 3
+    assert p3["volume_usd"] > pos["cost_usd"]                    # buy + two sells
 
 
 async def test_live_respects_reserve_and_limits(live):
